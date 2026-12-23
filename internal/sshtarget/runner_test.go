@@ -168,7 +168,7 @@ func TestHostKeyCertificate(t *testing.T) {
 			if mod != nil {
 				mod(c)
 			}
-			if err := c.SignCert(rand.Reader, signer); err != nil {
+			if err := signCert(c, signer); err != nil {
 				t.Fatal(err)
 			}
 			h.hostCert = c
