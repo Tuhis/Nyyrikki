@@ -1,4 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "postUpdateOptions": ["gomodTidy"]
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "Follow claude-code-action's releases. The Claude workflows pin a commit newer than v1.0.298 but carry that version in the comment. Without this rule Renovate would open a digest PR moving the pin back to v1.0.298's own commit, which caps Opus 5.6 at 32,000 output tokens. New releases still get PRs. Drop this rule once the pin is a release's own commit.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["anthropics/claude-code-action"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": false
+    }
+  ]
 }
