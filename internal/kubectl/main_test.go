@@ -19,10 +19,14 @@ import (
 // still passes "kubectl-child <argv…>"; these modes ignore the argv.
 const (
 	modeEnvDump = "env-dump" // print the environment and the kubeconfig
-	modeSleeper = "sleeper"  // start a grandchild, print its pid, sleep
+	modeSleeper = "sleeper"  // start a grandchild, print its pid, create startedFile, sleep
 	modeLeaf    = "leaf"     // sleep (the grandchild)
 	modeEchoTTY = "echo-tty" // interactive echo on a terminal
 )
+
+// startedFile is what the sleeper creates next to its executable once it
+// has printed its grandchild's pid.
+const startedFile = "started"
 
 func TestMain(m *testing.M) {
 	switch filepath.Base(os.Args[0]) {
@@ -74,6 +78,10 @@ func sleeper() int {
 		return 1
 	}
 	fmt.Printf("LEAF %d\n", c.Process.Pid)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(os.Args[0]), startedFile), nil, 0o600); err != nil {
+		fmt.Println("ERR", err)
+		return 1
+	}
 	time.Sleep(time.Hour)
 	return 0
 }
@@ -102,6 +110,41 @@ func echoTTY() int {
 		}
 	}
 	return 0
+}
+
+// sleeperStarted reports whether the sleeper at exe has printed its
+// grandchild's pid.
+func sleeperStarted(exe string) bool {
+	_, err := os.Stat(filepath.Join(filepath.Dir(exe), startedFile))
+	return err == nil
+}
+
+// waitSleeper waits until sleeperStarted.
+func waitSleeper(t *testing.T, exe string) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); !sleeperStarted(exe); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the child never started")
+		}
+	}
+}
+
+// cutByClock tests a cut that only the real clock makes. A run's limit
+// also covers the version check and the start of the child, so on a loaded
+// machine it can end before there is a child to cut. cut makes one run
+// with limit and reports whether its child had started; only then has it
+// tested the cut, and it fails the test itself if the cut is wrong. If the
+// child hadn't started, the limit was too short for this machine, and cut
+// is called again with twice as much.
+func cutByClock(t *testing.T, limit time.Duration, cut func(limit time.Duration) (started bool)) {
+	t.Helper()
+	for ; limit <= time.Minute; limit *= 2 {
+		if cut(limit) {
+			return
+		}
+		t.Logf("the child hadn't started within %s", limit)
+	}
+	t.Fatal("the child never started")
 }
 
 // modeExecutable returns a path that starts the test binary in mode.
