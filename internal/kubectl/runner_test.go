@@ -533,34 +533,52 @@ func TestVersionCheck(t *testing.T) {
 }
 
 // TestRunCutTimeout covers docs/04 G5: the timeout kills the whole
-// process group. The limits leave the race-instrumented child time to
-// start its grandchild and report it.
+// process group.
 func TestRunCutTimeout(t *testing.T) {
-	h := newHarness(t, modeExecutable(t, modeSleeper), nil)
-	c := parse(t, []string{"get", "pods"}, nil, false)
-	start := time.Now()
-	res, err := h.runner.Run(grantFor(t.Context(), "lab", c, nil), c, 3*time.Second)
-	wantCode(t, err, codes.Expired, DetailTimeout)
-	if d := time.Since(start); d > 10*time.Second {
-		t.Fatalf("cut took %s", d)
-	}
-	assertLeafDead(t, res)
-	if rec, ok := h.audit.last(codes.KindRunCut); !ok || rec.Detail != DetailTimeout {
-		t.Errorf("run_cut record = %+v", rec)
-	}
-	h.assertRuntimeEmpty()
+	cutByClock(t, 3*time.Second, func(limit time.Duration) bool {
+		exe := modeExecutable(t, modeSleeper)
+		h := newHarness(t, exe, nil)
+		c := parse(t, []string{"get", "pods"}, nil, false)
+		start := time.Now()
+		res, err := h.runner.Run(grantFor(t.Context(), "lab", c, nil), c, limit)
+		if !sleeperStarted(exe) {
+			return false
+		}
+		wantCode(t, err, codes.Expired, DetailTimeout)
+		if d := time.Since(start); d > limit+7*time.Second {
+			t.Fatalf("cut took %s", d)
+		}
+		assertLeafDead(t, res)
+		if rec, ok := h.audit.last(codes.KindRunCut); !ok || rec.Detail != DetailTimeout {
+			t.Errorf("run_cut record = %+v", rec)
+		}
+		h.assertRuntimeEmpty()
+		return true
+	})
 }
 
 // TestRunCutGrantEnded covers docs/04 G5 and D8: when the grant's context
 // ends (elevation end, "End now"), the run is killed.
 func TestRunCutGrantEnded(t *testing.T) {
-	h := newHarness(t, modeExecutable(t, modeSleeper), nil)
+	exe := modeExecutable(t, modeSleeper)
+	h := newHarness(t, exe, nil)
 	c := parse(t, []string{"get", "pods"}, nil, false)
 	ctx, cancel := context.WithCancel(t.Context())
-	time.AfterFunc(3*time.Second, cancel)
-	res, err := h.runner.Run(grantFor(ctx, "lab", c, nil), c, time.Minute)
-	wantCode(t, err, codes.Expired, DetailGrantEnded)
-	assertLeafDead(t, res)
+	defer cancel()
+	type result struct {
+		res *Result
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		res, err := h.runner.Run(grantFor(ctx, "lab", c, nil), c, time.Minute)
+		done <- result{res, err}
+	}()
+	waitSleeper(t, exe)
+	cancel()
+	r := <-done
+	wantCode(t, r.err, codes.Expired, DetailGrantEnded)
+	assertLeafDead(t, r.res)
 	if rec, ok := h.audit.last(codes.KindRunCut); !ok || rec.Detail != DetailGrantEnded {
 		t.Errorf("run_cut record = %+v", rec)
 	}
@@ -569,22 +587,36 @@ func TestRunCutGrantEnded(t *testing.T) {
 
 // TestRunCutNotAfter: under an elevation, a run never outlasts its expiry.
 func TestRunCutNotAfter(t *testing.T) {
-	h := newHarness(t, modeExecutable(t, modeSleeper), nil)
-	c := parse(t, []string{"get", "pods"}, nil, false)
-	g := grantFor(t.Context(), "lab", c, func(s *decisiontest.Spec) {
-		s.CoveredBy, s.ElevationID, s.ApprovalID = codes.CoveredElevation, "elv_test", ""
-		s.NotAfter = time.Now().Add(500 * time.Millisecond)
+	cutByClock(t, 500*time.Millisecond, func(limit time.Duration) bool {
+		exe := modeExecutable(t, modeSleeper)
+		h := newHarness(t, exe, nil)
+		c := parse(t, []string{"get", "pods"}, nil, false)
+		g := grantFor(t.Context(), "lab", c, func(s *decisiontest.Spec) {
+			s.CoveredBy, s.ElevationID, s.ApprovalID = codes.CoveredElevation, "elv_test", ""
+			s.NotAfter = time.Now().Add(limit)
+		})
+		_, err := h.runner.Run(g, c, 10*time.Minute)
+		if !sleeperStarted(exe) {
+			return false
+		}
+		wantCode(t, err, codes.Expired, DetailGrantExpired)
+		if rec, ok := h.audit.last(codes.KindRunCut); !ok || rec.ElevationID != "elv_test" || rec.CoveredBy != codes.CoveredElevation {
+			t.Errorf("run_cut record = %+v", rec)
+		}
+		h.assertRuntimeEmpty()
+		return true
 	})
-	_, err := h.runner.Run(g, c, 10*time.Minute)
-	wantCode(t, err, codes.Expired, DetailGrantExpired)
-	if rec, ok := h.audit.last(codes.KindRunCut); !ok || rec.ElevationID != "elv_test" || rec.CoveredBy != codes.CoveredElevation {
-		t.Errorf("run_cut record = %+v", rec)
-	}
 
 	// Already expired: nothing starts.
-	g2 := grantFor(t.Context(), "lab", c, func(s *decisiontest.Spec) { s.NotAfter = time.Now().Add(-time.Second) })
-	_, err = h.runner.Run(g2, c, 0)
+	exe := modeExecutable(t, modeSleeper)
+	h := newHarness(t, exe, nil)
+	c := parse(t, []string{"get", "pods"}, nil, false)
+	g := grantFor(t.Context(), "lab", c, func(s *decisiontest.Spec) { s.NotAfter = time.Now().Add(-time.Second) })
+	_, err := h.runner.Run(g, c, 0)
 	wantCode(t, err, codes.Expired, DetailGrantEnded)
+	if sleeperStarted(exe) {
+		t.Error("a run started after the elevation's expiry")
+	}
 	h.assertRuntimeEmpty()
 }
 
@@ -593,38 +625,58 @@ func TestRunCutNotAfter(t *testing.T) {
 // instant as the run's deadline. The run was still cut by the expiry, and
 // must say so (found by the e2e test).
 func TestRunCutAtExpiryWhenGrantEndsToo(t *testing.T) {
-	h := newHarness(t, modeExecutable(t, modeSleeper), nil)
-	c := parse(t, []string{"get", "pods"}, nil, false)
-	notAfter := time.Now().Add(500 * time.Millisecond)
-	g := grantFor(t.Context(), "lab", c, func(s *decisiontest.Spec) {
-		s.CoveredBy, s.ElevationID, s.ApprovalID = codes.CoveredElevation, "elv_test", ""
-		s.NotAfter = notAfter
+	cutByClock(t, 500*time.Millisecond, func(limit time.Duration) bool {
+		exe := modeExecutable(t, modeSleeper)
+		h := newHarness(t, exe, nil)
+		c := parse(t, []string{"get", "pods"}, nil, false)
+		notAfter := time.Now().Add(limit)
+		g := grantFor(t.Context(), "lab", c, func(s *decisiontest.Spec) {
+			s.CoveredBy, s.ElevationID, s.ApprovalID = codes.CoveredElevation, "elv_test", ""
+			s.NotAfter = notAfter
+		})
+		time.AfterFunc(time.Until(notAfter), g.Release) // the elevation's expiry timer
+		_, err := h.runner.Run(g, c, 10*time.Minute)
+		if !sleeperStarted(exe) {
+			return false
+		}
+		wantCode(t, err, codes.Expired, DetailGrantExpired)
+		return true
 	})
-	time.AfterFunc(time.Until(notAfter), g.Release) // the elevation's expiry timer
-	_, err := h.runner.Run(g, c, 10*time.Minute)
-	wantCode(t, err, codes.Expired, DetailGrantExpired)
 }
 
 func TestRunCutRealKubectl(t *testing.T) {
-	h := newHarness(t, "", nil)
-	c := parse(t, []string{"get", "--raw", "/raw/slow"}, nil, false)
-	_, err := h.runner.Run(grantFor(t.Context(), "lab", c, nil), c, time.Second)
-	wantCode(t, err, codes.Expired, DetailTimeout)
-	h.assertRuntimeEmpty()
+	cutByClock(t, time.Second, func(limit time.Duration) bool {
+		h := newHarness(t, "", nil)
+		c := parse(t, []string{"get", "--raw", "/raw/slow"}, nil, false)
+		_, err := h.runner.Run(grantFor(t.Context(), "lab", c, nil), c, limit)
+		if len(h.api.childRequests()) == 0 {
+			return false
+		}
+		wantCode(t, err, codes.Expired, DetailTimeout)
+		h.assertRuntimeEmpty()
+		return true
+	})
 }
 
 func TestTimeoutClamped(t *testing.T) {
-	h := newHarness(t, modeExecutable(t, modeSleeper), func(c *RunnerConfig) {
-		c.Limits = Limits{DefaultTimeout: 300 * time.Millisecond, MaxTimeout: 600 * time.Millisecond}
-	})
-	c := parse(t, []string{"get", "pods"}, nil, false)
 	for _, asked := range []time.Duration{0, time.Hour} {
-		start := time.Now()
-		_, err := h.runner.Run(grantFor(t.Context(), "lab", c, nil), c, asked)
-		wantCode(t, err, codes.Expired, DetailTimeout)
-		if d := time.Since(start); d > 5*time.Second {
-			t.Errorf("timeout %s ran %s", asked, d)
-		}
+		cutByClock(t, 300*time.Millisecond, func(limit time.Duration) bool {
+			exe := modeExecutable(t, modeSleeper)
+			h := newHarness(t, exe, func(c *RunnerConfig) {
+				c.Limits = Limits{DefaultTimeout: limit, MaxTimeout: 2 * limit}
+			})
+			c := parse(t, []string{"get", "pods"}, nil, false)
+			start := time.Now()
+			_, err := h.runner.Run(grantFor(t.Context(), "lab", c, nil), c, asked)
+			if !sleeperStarted(exe) {
+				return false
+			}
+			wantCode(t, err, codes.Expired, DetailTimeout)
+			if d := time.Since(start); d > 2*limit+5*time.Second {
+				t.Errorf("timeout %s ran %s", asked, d)
+			}
+			return true
+		})
 	}
 }
 

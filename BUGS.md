@@ -33,15 +33,3 @@ path, wait (bounded, a few seconds) until sshd accepts a TCP connection
 on its port before posting the check; or let nyyrikkid retry the check's
 dial briefly on connection refused. A test needs a reload that holds
 the socket closed long enough to be hit every time.
-
-## `TestHostCheckElevationParallel` asserts on wall-clock time
-
-**Found**: 2026-11-01, during docs/09 PB2 (`scripts/gates.sh`, `test`
-gate), once while a Docker build loaded the machine: "checks took
-927ms: not parallel". It passed three times on its own and on a full
-rerun.
-
-**Impact**: a flaky `test` gate under load; no product defect is known.
-
-**Where a fix would start**: assert parallelism by overlap (a fake host
-check that blocks until all are in flight) instead of by elapsed time.

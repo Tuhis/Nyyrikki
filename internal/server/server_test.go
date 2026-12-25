@@ -522,16 +522,36 @@ func TestTelegramConflictKeepsServingAndDenies(t *testing.T) {
 // TestCutRunKeepsPartialOutput: a run cut at its time limit returns what it
 // printed so far together with the expired error (docs/04 D7; found in
 // review of #10, M2).
+//
+// The limit also covers kubectl's start, so on a loaded machine it can end
+// before kubectl has printed anything. The test judges the output only if
+// the target served the log line at least half the limit before the cut;
+// otherwise the limit was too short for this machine, and it asks again
+// with twice as much.
 func TestCutRunKeepsPartialOutput(t *testing.T) {
 	e := servertest.Start(t)
 	cs := mcpAgent(t, e, "claude-code", "s1")
-	ch := runAsync(t, cs, api.RunIn{Target: "prod", Args: []string{"logs", "-f", "api-7f", "-n", "shop", "-c", "app"}, Reason: "watch", Timeout: "3s"})
-	e.Tap(t, 1, "Approve")
-	r := <-ch
-	if r.eb == nil || r.eb.Code != codes.Expired {
-		t.Fatalf("want expired, got %+v", r)
+	for limit, n := 3*time.Second, 1; limit <= time.Minute; limit, n = 2*limit, n+1 {
+		before := len(e.API.Seen())
+		ch := runAsync(t, cs, api.RunIn{Target: "prod", Args: []string{"logs", "-f", "api-7f", "-n", "shop", "-c", "app"}, Reason: "watch", Timeout: limit.String()})
+		earliestCut := time.Now().Add(limit) // the limit starts after the tap
+		e.Tap(t, n, "Approve")
+		r := <-ch
+		served := false
+		for _, q := range e.API.Seen()[before:] {
+			served = served || strings.HasSuffix(q.Path, "/log") && earliestCut.Sub(q.At) >= limit/2
+		}
+		if !served {
+			t.Logf("the log line wasn't served in the first half of %s", limit)
+			continue
+		}
+		if r.eb == nil || r.eb.Code != codes.Expired {
+			t.Fatalf("want expired, got %+v", r)
+		}
+		if !strings.Contains(r.out.Stdout, "partial-log-line") {
+			t.Fatalf("partial output lost: %+v", r.out)
+		}
+		return
 	}
-	if !strings.Contains(r.out.Stdout, "partial-log-line") {
-		t.Fatalf("partial output lost: %+v", r.out)
-	}
+	t.Fatal("kubectl never asked for the log in time")
 }
