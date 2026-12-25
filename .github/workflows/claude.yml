@@ -44,13 +44,14 @@ jobs:
           || github.event_name == 'pull_request_review' && github.event.review.user.login
           || github.event.issue.user.login) == 'tuhokuutio[bot]'
       )
-    # The self-hosted pool, as ci.yml's RUNNER POOL (docs/01 D18). The if:
-    # above admits only this repository's writers, but on a review or a
-    # review comment the checkout below is the PR's merge commit, so a
-    # fork's ./.github/actions/claude-otel would run. Such a run goes to
-    # GitHub-hosted runners: a positive check, so an unknown head repository
-    # counts as outside. Issue comments check out the default branch.
-    runs-on: ${{ (github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    # GitHub-hosted, unlike ci.yml's RUNNER POOL (docs/01 D18, 2026-12-25):
+    # the self-hosted runners' NetworkPolicy blocks the private address
+    # that Keycloak has inside the cluster, so telemetry got no token there.
+    # Never the self-hosted pool for a fork's PR: on a review or a review
+    # comment the checkout below is the PR's merge commit, so a fork's
+    # ./.github/actions/claude-otel would run. Issue comments check out the
+    # default branch.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
@@ -77,7 +78,12 @@ jobs:
 
       - name: Run Claude Code
         id: claude
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        # An unreleased commit of main (2026-12-24), for Claude Code 2.1.358:
+        # v1.0.298 installs 2.1.345, which caps Opus 5.6 at 32,000 output
+        # tokens per response instead of 128,000. Return to a release once
+        # one installs Claude Code 2.1.354 or later. On every bump, do the
+        # check docs/01 D18 asks for.
+        uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # main
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           settings: ${{ steps.otel.outputs.settings }}
