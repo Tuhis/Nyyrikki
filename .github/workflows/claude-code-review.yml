@@ -77,7 +77,9 @@ jobs:
         # tokens per response instead of 128,000. Return to a release once
         # one installs Claude Code 2.1.354 or later. On every bump, do the
         # check docs/01 D18 asks for.
-        uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # main
+        # The version after the SHA is the release this commit follows, so that
+        # Renovate opens a PR for the next one (renovate.json).
+        uses: anthropics/claude-code-action@a1c1ca95b1c7d4bc259239f197fef687e3c00ebf # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The action refuses runs started by a bot unless it is listed; pushes
