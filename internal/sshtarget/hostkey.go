@@ -119,8 +119,9 @@ func (v *hostVerifier) verify(remote net.Addr, key ssh.PublicKey) (decision.Host
 		if contains(v.revoked, c.Key.Marshal()) || (c.SignatureKey != nil && contains(v.revoked, c.SignatureKey.Marshal())) {
 			return decision.HostFacts{}, errHostKeyRevoked
 		}
-		// CertChecker takes a certificate without principals as valid
-		// for every host; D8 wants this host named.
+		// D8 wants this host named. CertChecker refuses a certificate
+		// without principals too, but x/crypto v0.58.0's took it as
+		// valid for every host, so this doesn't rely on it.
 		if !v.trustsCerts() || len(c.ValidPrincipals) == 0 {
 			return decision.HostFacts{}, errHostKey
 		}

@@ -206,9 +206,11 @@ the doc.
   `curl | sh` with data after the command acts on part of the data. End
   the data with a line the command checks, such as a count.
   ([docs/07](07-ssh-target.md) M23)
-- **`ssh.CertChecker` takes a certificate with no principals as valid
-  for every host or user.** `x/crypto/ssh` follows OpenSSH's old rule;
-  refuse an empty `ValidPrincipals` yourself when a name must match.
+- **`ssh.CertChecker` in `x/crypto` v0.58.0 takes a certificate with no
+  principals as valid for every host or user**, OpenSSH's old rule.
+  v0.60.0 refuses one, and its `SignCert` won't sign one. Refuse an
+  empty `ValidPrincipals` yourself when a name must match, rather than
+  rely on the library's version.
   ([docs/07](07-ssh-target.md) D8, `internal/sshtarget/hostkey.go`)
 - **Restarting logind repeatedly trips systemd's start rate limit**;
   run `systemctl reset-failed systemd-logind` before each restart. A
