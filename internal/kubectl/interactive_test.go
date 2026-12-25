@@ -81,10 +81,15 @@ func startInteractive(t *testing.T, h *harness, ctx context.Context, term *fakeT
 
 func waitResult(t *testing.T, done <-chan interactiveResult) interactiveResult {
 	t.Helper()
+	return waitResultFor(t, done, 15*time.Second)
+}
+
+func waitResultFor(t *testing.T, done <-chan interactiveResult, d time.Duration) interactiveResult {
+	t.Helper()
 	select {
 	case r := <-done:
 		return r
-	case <-time.After(15 * time.Second):
+	case <-time.After(d):
 		t.Fatal("RunInteractive didn't return")
 		return interactiveResult{}
 	}
@@ -173,12 +178,17 @@ func TestRunInteractiveCut(t *testing.T) {
 		h.assertRuntimeEmpty()
 	})
 	t.Run("max interactive", func(t *testing.T) {
-		h := newHarness(t, exe, func(c *RunnerConfig) { c.Limits.MaxInteractive = 700 * time.Millisecond })
-		term := newFakeTerm()
-		done := startInteractive(t, h, t.Context(), term)
-		r := waitResult(t, done)
-		wantCode(t, r.err, codes.Expired, DetailTimeout)
-		h.assertRuntimeEmpty()
+		cutByClock(t, 700*time.Millisecond, func(limit time.Duration) bool {
+			h := newHarness(t, exe, func(c *RunnerConfig) { c.Limits.MaxInteractive = limit })
+			term := newFakeTerm()
+			r := waitResultFor(t, startInteractive(t, h, t.Context(), term), limit+15*time.Second)
+			if !strings.Contains(term.output(), "READY") {
+				return false
+			}
+			wantCode(t, r.err, codes.Expired, DetailTimeout)
+			h.assertRuntimeEmpty()
+			return true
+		})
 	})
 }
 
