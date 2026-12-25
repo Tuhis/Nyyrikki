@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/Tuhis/Nyyrikki/compare/v0.7.0...v0.7.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** update x/net and OpenTelemetry to clear three vulnerabilities ([#79](https://github.com/Tuhis/Nyyrikki/issues/79)) ([b42e978](https://github.com/Tuhis/Nyyrikki/commit/b42e978334901458ea06a9f7f1397c6c65585392))
+
 ## [0.7.0](https://github.com/Tuhis/Nyyrikki/compare/v0.6.0...v0.7.0) (2026-11-16)
 
 
