@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/pem"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -71,6 +72,44 @@ func unpinned(cfg *RunnerConfig) {
 	tg := cfg.Targets["db-1"]
 	tg.HostKeys, tg.HostCAs = nil, nil
 	cfg.Targets["db-1"] = tg
+}
+
+// TestHostKeyNoPrincipalsOwnCheck covers docs/07 D8 (G4): Nyyrikki
+// itself refuses a host certificate without principals, before
+// ssh.CertChecker sees it. x/crypto v0.60.0's CertChecker refuses one
+// too, so the refusal alone doesn't show that Nyyrikki's check is there.
+func TestHostKeyNoPrincipalsOwnCheck(t *testing.T) {
+	key, ca := newSigner(t).PublicKey(), newSigner(t)
+	for name, tc := range map[string]struct {
+		target Target
+		own    ssh.PublicKey
+	}{
+		"the target's host CA": {target: Target{Name: "db-1", Host: "db-1.example.com", HostCAs: []ssh.PublicKey{ca.PublicKey()}}},
+		"Nyyrikki's host CA":   {target: Target{Name: "db-1", Host: "db-1.example.com"}, own: ca.PublicKey()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newHostVerifier(tc.target, tc.own, nil, time.Now)
+			// CertChecker asks for the authority before it looks at the
+			// principals, so this shows whether it was reached.
+			reached := false
+			isAuthority := v.checker.IsHostAuthority
+			v.checker.IsHostAuthority = func(auth ssh.PublicKey, addr string) bool {
+				reached = true
+				return isAuthority(auth, addr)
+			}
+			if _, err := v.verify(nil, hostCert(t, key, ca, nil)); err != nil || !reached {
+				t.Fatalf("with a principal: err %v, CertChecker reached %v", err, reached)
+			}
+			reached = false
+			_, err := v.verify(nil, hostCert(t, key, ca, func(c *ssh.Certificate) { c.ValidPrincipals = nil }))
+			if !errors.Is(err, errHostKey) {
+				t.Fatalf("without principals: err %v, want errHostKey", err)
+			}
+			if reached {
+				t.Fatal("without principals: left to CertChecker")
+			}
+		})
+	}
 }
 
 // TestHostKeyOwnCA covers docs/08 D9 (G8) for Nyyrikki's own host CA: a
