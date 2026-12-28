@@ -381,7 +381,7 @@ func Defaults() *Config {
 			RuntimeDir:   "/run/nyyrikki",
 		},
 		Auth:     Auth{Scope: "nyyrikki"},
-		Approval: Approval{Timeout: Duration(3 * time.Minute)},
+		Approval: Approval{Timeout: Duration(time.Hour)},
 		Run: Run{
 			DefaultTimeout: Duration(60 * time.Second),
 			MaxTimeout:     Duration(10 * time.Minute),
@@ -428,8 +428,8 @@ func (c *Config) Validate() error {
 		!(u.Scheme == "https" || u.Scheme == "http" && isLoopback(u.Hostname())) {
 		bad("telegram.api_url must be an https URL")
 	}
-	if t := c.Approval.Timeout.D(); t < 10*time.Second || t > 10*time.Minute {
-		bad("approval.timeout must be between 10s and 10m")
+	if t := c.Approval.Timeout.D(); t < 10*time.Second || t > time.Hour {
+		bad("approval.timeout must be between 10s and 1h")
 	}
 	if c.Run.DefaultTimeout <= 0 || c.Run.MaxTimeout < c.Run.DefaultTimeout {
 		bad("run.default_timeout must be positive and at most run.max_timeout")

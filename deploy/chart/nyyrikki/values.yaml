@@ -23,7 +23,7 @@ auth:
   introspectionClientID: ""
 
 approval:
-  timeout: 3m
+  timeout: 1h                      # 10s to 1h; a host enrollment waits at most 10m
 
 run:
   defaultTimeout: 60s
