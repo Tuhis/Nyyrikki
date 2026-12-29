@@ -1,13 +1,14 @@
 # Operations that need a decision (docs/11 D5, D7).
 #
-#   service:Operation class [reason]
+#   service:Operation class [names] [reason]
 #
 # class  credentials  refused: making or showing a credential is what the
 #                     operation is for, or AWS made the credential and the
 #                     result shows it; it would outlive the approval
 #        cli-code     refused: the CLI runs its own code under this name
-#        allow        reviewed: the search finds a name, but this operation
-#                     shows no such credential
+#        allow        reviewed: the search finds these names in the result
+#                     (with commas), but this operation shows no such
+#                     credential. Any other name is still reported
 #
 # The generator searches every result for the names a credential goes by, and
 # fails on an operation it finds that isn't here and whose names aren't all in
@@ -20,18 +21,40 @@
 
 account-access-runtime:GetRoleCredentials credentials
 acm:ExportCertificate credentials
+acm:GetAcmeExternalAccountBindingCredentials credentials
+amplify:CreateWebhook credentials
+amplify:DeleteWebhook credentials
+amplify:GetWebhook credentials
+amplify:ListWebhooks credentials
+amplify:UpdateWebhook credentials
+amplifybackend:CreateToken credentials
 amplifybackend:GetBackendAuth credentials
+amplifybackend:GetToken credentials
 amplifyuibuilder:ExchangeCodeForToken credentials
 amplifyuibuilder:RefreshToken credentials
+apigateway:CreateApiKey credentials
+apigateway:CreateUsagePlanKey credentials
+apigateway:GetApiKey credentials
+apigateway:GetApiKeys credentials
+apigateway:GetUsagePlanKey credentials
+apigateway:GetUsagePlanKeys credentials
+apigateway:UpdateApiKey credentials
 appmonetization:CreateBillingPortalSession credentials
+appmonetization:CreateOneTimeCheckoutSession credentials
 appmonetization:CreateSubscriptionCheckoutSession credentials
 appstream:CreateAppBlockBuilderStreamingURL credentials
 appstream:CreateImageBuilderStreamingURL credentials
 appstream:CreateStreamingURL credentials
+appsync:CreateApiKey credentials
+appsync:ListApiKeys credentials
+appsync:UpdateApiKey credentials
 athena:CreatePresignedNotebookUrl credentials
+athena:GetResourceDashboard credentials
 athena:GetSessionEndpoint credentials
 backup-external:CreateAppliance credentials
 backup-external:GetActivationCredentials credentials
+backup-external:GetAgentDownload credentials
+bedrock-agentcore:CreateBuyerApprovalUrl credentials
 bedrock-agentcore:GetResourceApiKey credentials
 bedrock-agentcore:GetResourceOauth2Token credentials
 bedrock-agentcore:GetResourcePaymentToken credentials
@@ -49,14 +72,20 @@ chime-sdk-meetings:GetAttendee credentials
 chime-sdk-meetings:ListAttendees credentials
 chime-sdk-meetings:UpdateAttendeeCapabilities credentials
 chime:CreateBot credentials
+chime:CreateUser credentials
 chime:GetBot credentials
+chime:GetUser credentials
 chime:ListBots credentials
+chime:ListUsers credentials
 chime:RegenerateSecurityToken credentials
+chime:ResetPersonalPIN credentials
 chime:UpdateBot credentials
+chime:UpdateUser credentials
 cloudextensions:CreateProfile credentials
 cloudextensions:CreateProfileEntry credentials
 cloudextensions:UpdateProfile credentials
 cloudextensions:UpdateProfileEntry credentials
+cloudwatchomni:CreateOneTimeDeepLinkCode credentials
 cloudwatchomni:GetSpaceCredentialsForOrganization credentials
 cloudwatchomni:GetSpaceDataAccess credentials
 coda-access:IssueGrantContext credentials
@@ -76,6 +105,7 @@ cognito-idp:AddUserPoolClientSecret credentials
 cognito-idp:AdminInitiateAuth credentials
 cognito-idp:AdminRespondToAuthChallenge credentials
 cognito-idp:AssociateSoftwareToken credentials
+cognito-idp:ConfirmSignUp credentials
 cognito-idp:CreateUserPoolClient credentials
 cognito-idp:DescribeUserPoolClient credentials
 cognito-idp:GetClientToken credentials
@@ -83,7 +113,9 @@ cognito-idp:GetDerivedToken credentials
 cognito-idp:GetTokensFromRefreshToken credentials
 cognito-idp:InitiateAuth credentials
 cognito-idp:RespondToAuthChallenge credentials
+cognito-idp:SignUp credentials
 cognito-idp:UpdateUserPoolClient credentials
+cognito-idp:VerifySoftwareToken credentials
 connect:CreateAuthCode credentials
 connect:CreateParticipant credentials
 connect:GetFederationToken credentials
@@ -112,8 +144,25 @@ deadline:AssumeFleetRoleForWorker credentials
 deadline:AssumeQueueRoleForRead credentials
 deadline:AssumeQueueRoleForUser credentials
 deadline:AssumeQueueRoleForWorker credentials
+devicefarm:CreateRemoteAccessSession credentials
+devicefarm:CreateTestGridUrl credentials
+devicefarm:GetRemoteAccessSession credentials
+devicefarm:ListRemoteAccessSessions credentials
+devicefarm:StopRemoteAccessSession credentials
 devops-agent:AssociateService credentials
 devops-agent:UpdateAssociation credentials
+directconnect:AllocatePrivateVirtualInterface credentials
+directconnect:AllocatePublicVirtualInterface credentials
+directconnect:AllocateTransitVirtualInterface credentials
+directconnect:AssociateVirtualInterface credentials
+directconnect:CreateBGPPeer credentials
+directconnect:CreatePrivateVirtualInterface credentials
+directconnect:CreatePublicVirtualInterface credentials
+directconnect:CreateTransitVirtualInterface credentials
+directconnect:DeleteBGPPeer credentials
+directconnect:DescribeRouterConfiguration credentials
+directconnect:DescribeVirtualInterfaces credentials
+directconnect:UpdateVirtualInterfaceAttributes credentials
 ec2:CreateKeyPair credentials
 ec2:CreateVpnConnection credentials
 ec2:DescribeVpnConnections credentials
@@ -130,8 +179,11 @@ eks:CreateEksAnywhereSubscription credentials
 eks:DeleteEksAnywhereSubscription credentials
 eks:DescribeEksAnywhereSubscription credentials
 eks:ListEksAnywhereSubscriptions credentials
+eks:RegisterCluster credentials
 eks:UpdateEksAnywhereSubscription credentials
 emr-containers:GetManagedEndpointSessionCredentials credentials
+emr-serverless:GetDashboardForJobRun credentials
+emr-serverless:GetResourceDashboard credentials
 emr-serverless:GetSessionEndpoint credentials
 emr:GetClusterSessionCredentials credentials
 emr:GetOnClusterAppUIPresignedURL credentials
@@ -145,10 +197,14 @@ gamelift:GetInstanceAccess credentials
 gamelift:GetPlayerConnectionDetails credentials
 gamelift:RequestUploadCredentials credentials
 gameliftstreams:CreateStreamSessionAdminShell credentials
+gameliftstreams:CreateStreamSessionConnection credentials
 gameliftstreams:CreateStreamUrl credentials
+gameliftstreams:GetStreamSession credentials
 gameliftstreams:GetStreamUrl credentials
 gameliftstreams:ListStreamUrls credentials
+gameliftstreams:StartStreamSession credentials
 glue:BatchGetJobs credentials
+glue:GetDashboardUrl credentials
 glue:GetJob credentials
 glue:GetJobs credentials
 glue:GetSessionEndpoint credentials
@@ -159,6 +215,11 @@ iam:CreateServiceSpecificCredential credentials
 iam:CreateVirtualMFADevice credentials
 iam:ListVirtualMFADevices credentials
 iam:ResetServiceSpecificCredential credentials
+interconnect:AcceptConnectionProposal credentials
+interconnect:CreateConnection credentials
+interconnect:DeleteConnection credentials
+interconnect:GetConnection credentials
+interconnect:UpdateConnection credentials
 iot-managed-integrations:CreateProvisioningProfile credentials
 iot:CreateKeysAndCertificate credentials
 iot:CreateProvisioningClaim credentials
@@ -196,16 +257,20 @@ license-manager:CreateToken credentials
 license-manager:GetAccessToken credentials
 lightsail:CreateBucketAccessKey credentials
 lightsail:CreateContainerServiceRegistryLogin credentials
+lightsail:CreateGUISessionAccessDetails credentials
 lightsail:CreateKeyPair credentials
 lightsail:DownloadDefaultKeyPair credentials
 lightsail:GetBucketAccessKeys credentials
 lightsail:GetInstanceAccessDetails credentials
 lightsail:GetRelationalDatabaseMasterUserPassword credentials
+location:CreateKey credentials
+location:DescribeKey credentials
 m2:GetSignedBluinsightsUrl credentials
 managedblockchain:CreateAccessor credentials
 managedblockchain:GetAccessor credentials
 marketplace-agreement:GetAgreementEntitlements credentials
 marketplace-reporting:GetBuyerDashboard credentials
+medialive:CreateNodeRegistrationScript credentials
 mediapackage:ConfigureLogs credentials
 mediapackage:CreateChannel credentials
 mediapackage:DescribeChannel credentials
@@ -216,14 +281,19 @@ mediapackage:UpdateChannel credentials
 mwaa-serverless:CreateAirflowUiUrl credentials
 mwaa:CreateCliToken credentials
 mwaa:CreateWebLoginToken credentials
+odb:GetOciOnboardingStatus credentials
+partnercentral-benefits:GetBenefitAllocation credentials
 pca-connector-scep:CreateChallenge credentials
 pca-connector-scep:GetChallengePassword credentials
 pcs:RegisterComputeNodeGroupInstance credentials
+qbusiness:CreateAnonymousWebExperienceUrl credentials
 quicksight:GenerateEmbedUrlForAnonymousUser credentials
 quicksight:GenerateEmbedUrlForRegisteredUser credentials
 quicksight:GenerateEmbedUrlForRegisteredUserWithIdentity credentials
 quicksight:GetDashboardEmbedUrl credentials
+quicksight:GetIdentityContext credentials
 quicksight:GetSessionEmbedUrl credentials
+quicksight:RegisterUser credentials
 redshift-serverless:GetCredentials credentials
 redshift-serverless:GetIdentityCenterAuthToken credentials
 redshift:GetClusterCredentials credentials
@@ -231,6 +301,8 @@ redshift:GetClusterCredentialsWithIAM credentials
 redshift:GetIdentityCenterAuthToken credentials
 route53domains:RetrieveDomainAuthCode credentials
 route53domains:TransferDomainToAnotherAwsAccount credentials
+route53globalresolver:CreateAccessToken credentials
+route53globalresolver:GetAccessToken credentials
 s3:CreateSession credentials
 s3control:GetDataAccess credentials
 s3files:CreateMountSession credentials
@@ -245,12 +317,15 @@ signin:CreateBearerToken credentials
 signin:CreateOAuth2Token credentials
 signin:CreateOAuth2TokenWithIAM credentials
 signin:CreateOAuth2TokenWithTokenExchange credentials
+snowball:GetJobUnlockCode credentials
 socialmessaging:AssociateWhatsAppBusinessAccount credentials
+ssm:CreateActivation credentials
 ssm:GetAccessToken credentials
 ssm:ResumeSession credentials
 sso-oidc:CreateToken credentials
 sso-oidc:CreateTokenWithIAM credentials
 sso-oidc:RegisterClient credentials
+sso-oidc:StartDeviceAuthorization credentials
 sso:GetRoleCredentials credentials
 sts:AssumeRole credentials
 sts:AssumeRoleWithSAML credentials
@@ -262,8 +337,17 @@ sts:GetScopedCredentials credentials
 sts:GetSessionToken credentials
 sts:GetWebIdentityToken credentials
 sts:IssueWorkloadIdentityContext credentials
+wickr:BatchCreateUser credentials
+wickr:CreateDataRetentionBotChallenge credentials
 wickr:GetOidcInfo credentials
+wickr:ListSecurityGroupUsers credentials
+wickr:ListUsers credentials
+wickr:UpdateUser credentials
 workmail:AssumeImpersonationRole credentials
+workspaces-thin-client:CreateEnvironment credentials
+workspaces-thin-client:GetEnvironment credentials
+workspaces-thin-client:ListEnvironments credentials
+workspaces-thin-client:UpdateEnvironment credentials
 
 ecs:ExecuteCommand cli-code starts the session-manager-plugin
 emr:AddInstanceGroups cli-code
@@ -272,27 +356,31 @@ logs:StartLiveTail cli-code draws on a terminal
 ssm:StartSession cli-code starts the session-manager-plugin
 sso:Logout cli-code deletes local files
 
-appmesh:CreateVirtualGateway allow privateKey is a file path in the mesh's proxy
-appmesh:CreateVirtualNode allow privateKey is a file path in the mesh's proxy
-appmesh:DeleteVirtualGateway allow privateKey is a file path in the mesh's proxy
-appmesh:DeleteVirtualNode allow privateKey is a file path in the mesh's proxy
-appmesh:DescribeVirtualGateway allow privateKey is a file path in the mesh's proxy
-appmesh:DescribeVirtualNode allow privateKey is a file path in the mesh's proxy
-appmesh:UpdateVirtualGateway allow privateKey is a file path in the mesh's proxy
-appmesh:UpdateVirtualNode allow privateKey is a file path in the mesh's proxy
-cloudextensions:GetProfile allow the secret key is masked
-cloudextensions:GetProfileEntry allow the secret key is masked
-codebuild:BatchGetProjects allow the project's own webhook secret; it signs in nowhere
-codebuild:CreateProject allow the project's own webhook secret; it signs in nowhere
-codebuild:UpdateProject allow the project's own webhook secret; it signs in nowhere
-cognito-idp:ListUserPoolClientSecrets allow the service never fills in ClientSecretValue here
-cognito-sync:ListRecords allow SyncSessionToken continues a sync; it signs nothing in
-iot:CreateTopicRuleDestination allow secretKey names a key inside a secret
-iot:GetTopicRuleDestination allow secretKey names a key inside a secret
-iot:ListTopicRuleDestinations allow secretKey names a key inside a secret
-iotwireless:AssociateAwsAccountWithPartnerAccount allow only a private key the request itself gave
-payment-cryptography:ExportKey allow the key is wrapped with another one
-taxsettings:GetTaxRegistration allow taxDocumentAccessToken locates a document
-taxsettings:ListTaxRegistrations allow taxDocumentAccessToken locates a document
-wafv2:CreateAPIKey allow the API key goes into a public web page
-wafv2:ListAPIKeys allow the API key goes into a public web page
+appmesh:CreateVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:CreateVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:DeleteVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:DeleteVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:DescribeVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:DescribeVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:UpdateVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:UpdateVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
+cloudextensions:GetProfile allow SecretKey.literal the secret key is masked
+cloudextensions:GetProfileEntry allow SecretKey.literal the secret key is masked
+codebuild:BatchGetProjects allow secret the project's own webhook secret; the service returns it only when the webhook is made
+codebuild:CreateProject allow secret the project's own webhook secret; the service returns it only when the webhook is made
+codebuild:UpdateProject allow secret the project's own webhook secret; the service returns it only when the webhook is made
+cognito-idp:ListUserPoolClientSecrets allow ClientSecretValue the service never fills in ClientSecretValue here
+cognito-sync:ListRecords allow SyncSessionToken SyncSessionToken continues a sync; it signs nothing in
+eks:CreateCluster allow activationCode the service shows it only in register-cluster's result
+eks:DeleteCluster allow activationCode the service shows it only in register-cluster's result
+eks:DeregisterCluster allow activationCode the service shows it only in register-cluster's result
+eks:DescribeCluster allow activationCode the service shows it only in register-cluster's result
+iot:CreateTopicRuleDestination allow secretKey secretKey names a key inside a secret
+iot:GetTopicRuleDestination allow secretKey secretKey names a key inside a secret
+iot:ListTopicRuleDestinations allow secretKey secretKey names a key inside a secret
+iotwireless:AssociateAwsAccountWithPartnerAccount allow AppServerPrivateKey only a private key the request itself gave
+payment-cryptography:ExportKey allow KeyMaterial the key is wrapped with another one
+taxsettings:GetTaxRegistration allow taxDocumentAccessToken taxDocumentAccessToken locates a document
+taxsettings:ListTaxRegistrations allow taxDocumentAccessToken taxDocumentAccessToken locates a document
+wafv2:CreateAPIKey allow APIKey the API key goes into a public web page
+wafv2:ListAPIKeys allow APIKey the API key goes into a public web page

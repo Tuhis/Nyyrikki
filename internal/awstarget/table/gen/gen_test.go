@@ -279,7 +279,7 @@ func TestUnreviewed(t *testing.T) {
 		"waiter without a model": {rows: add(row{"aws.thing.wait", "gone", "x", "string", nil, false}),
 			want: "waiter without a model: thing wait gone"},
 		"stale argument":         {arguments: "thing put-thing --gone value\n", want: "reviewed, but not in this build: arguments.txt"},
-		"stale operation":        {operations: "thing:Gone allow because\n", want: "reviewed, but not in this build: operations.txt"},
+		"stale operation":        {operations: "thing:Gone allow Password because\n", want: "reviewed, but not in this build: operations.txt"},
 		"stale name":             {secrets: "GoneToken shown\n", want: "reviewed, but not in this build: secrets.txt"},
 		"unknown parameter":      {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Gone\n", want: "a parameter that doesn't exist"},
 		"streamed parameter":     {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Body\n", want: "sets a streamed parameter"},
@@ -337,15 +337,20 @@ func TestCredentialSearch(t *testing.T) {
 		return problems
 	}
 	const part = `"Part": {"type": "structure", "members": {"value": {"shape": "Str"}, "arn": {"shape": "Str"}}},
-  "Parts2": {"type": "list", "member": {"shape": "Part"}}, "Strs": {"type": "list", "member": {"shape": "Str"}},`
+  "Parts2": {"type": "list", "member": {"shape": "Part"}}, "Strs": {"type": "list", "member": {"shape": "Str"}},
+  "ApiKey": {"type": "structure", "members": {"value": {"shape": "Str"}}},
+  "GetAccessTokenOutput": {"type": "structure", "members": {"value": {"shape": "Str"}}},`
 	for _, c := range []struct{ members, want string }{
 		{`"Password": {"shape": "Str"}`, "Password"},
 		{`"Secret": {"shape": "Str"}`, "Secret"},
 		{`"ServiceCredentials": {"shape": "HiddenMap"}`, "ServiceCredentials"},
 		{`"BackupTokens": {"shape": "Strs"}`, "BackupTokens"},
-		{`"streamKey": {"shape": "Part"}`, "streamKey.value"},
-		{`"streamKeys": {"shape": "Parts2"}`, "streamKeys.value"},
+		{`"streamKey": {"shape": "Part"}`, "Part.value"},
+		{`"streamKeys": {"shape": "Parts2"}`, "Part.value"},
 		{`"PresignedURL": {"shape": "Str"}`, "PresignedURL"},
+		{`"ActivationCode": {"shape": "Str"}`, "ActivationCode"},
+		{`"item": {"shape": "ApiKey"}`, "ApiKey.value"},
+		{`"item": {"shape": "GetAccessTokenOutput"}`, "GetAccessTokenOutput.value"},
 		{`"NextToken": {"shape": "Str"}, "SecretArn": {"shape": "Str"}, "HasPassword": {"shape": "Bool"}, "Plain": {"shape": "Part"}`, ""},
 		{`"RequestToken": {"shape": "Str", "idempotencyToken": true}`, ""},
 	} {
@@ -362,18 +367,21 @@ func TestCredentialSearch(t *testing.T) {
 	}
 
 	const two = `"Password": {"shape": "Str"}, "Secret": {"shape": "Str"}`
-	if p := find(two, "", "", "thing:Password because\nthing:Secret because\n"); len(p) > 0 {
-		t.Errorf("both names reviewed: %q", p)
+	one := func(name string, p []string, want string) {
+		t.Helper()
+		if want == "" && len(p) > 0 || want != "" && (len(p) != 1 || !strings.Contains(p[0], want)) {
+			t.Errorf("%s: %q, want %q", name, p, want)
+		}
 	}
-	if p := find(two, "", "thing:GetThing allow because\n", ""); len(p) > 0 {
-		t.Errorf("operation reviewed: %q", p)
-	}
-	if p := find(two, "", "", "thing:Password because\n"); len(p) != 1 || !strings.HasSuffix(p[0], "(Secret)") {
-		t.Errorf("one name reviewed: %q", p)
-	}
-	if p := find(two, "", "thing:GetThing allow because\n", "thing:Password because\n"); len(p) != 1 || !strings.Contains(p[0], "not in this build: outputs.txt") {
-		t.Errorf("an entry nothing uses: %q", p)
-	}
+	one("both names reviewed", find(two, "", "", "thing:Password 1 because\nthing:Secret 1 because\n"), "")
+	one("one name reviewed", find(two, "", "", "thing:Password 1 because\n"), "thing:GetThing (Secret)")
+	one("one operation too many", find(two, "", "", "thing:Password 1 because\nthing:Secret 2 because\n"), "in the results of 1 operations, reviewed for 2: ")
+	one("operation reviewed", find(two, "", "thing:GetThing allow Password,Secret because\n", ""), "")
+	one("a name in each list", find(two, "", "thing:GetThing allow Password because\n", "thing:Secret 1 because\n"), "")
+	// An "allow" covers the names it lists and no others.
+	one("a new name in an allowed operation", find(two, "", "thing:GetThing allow Password because\n", ""), "thing:GetThing (Secret)")
+	one("an allowed name that is gone", find(two, "", "thing:GetThing allow Password,Secret,Gone because\n", ""), "not in the result of thing:GetThing: Gone")
+	one("an entry nothing uses", find(two, "", "thing:GetThing allow Password,Secret because\n", "thing:Password 1 because\n"), "not in this build: outputs.txt")
 }
 
 func TestReviewedArguments(t *testing.T) {
@@ -410,14 +418,14 @@ func TestReviewedSyntax(t *testing.T) {
 		{"thing a --x value\nthing a --x refuse\n", "", ""},
 		{"", "GetThing credentials\n", ""},
 		{"", "thing:GetThing maybe\n", ""},
-		{"", "thing:GetThing allow\n", ""},
-		{"", "thing:GetThing cli-code\nthing:GetThing allow really\n", ""},
+		{"", "thing:GetThing allow because\n", ""},
+		{"", "thing:GetThing cli-code\nthing:GetThing allow Name really\n", ""},
 		{"", "", "Token\n"},
 		{"", "", "Token maybe\n"},
 		{"", "", "Token shown\nToken secret\n"},
-		{"", "", "", "Token because\n"},
-		{"", "", "", "thing:Token\n"},
-		{"", "", "", "thing:Token because\nthing:Token really\n"},
+		{"", "", "", "Token 1 because\n"},
+		{"", "", "", "thing:Token because it is\n"},
+		{"", "", "", "thing:Token 1 because\nthing:Token 1 really\n"},
 	} {
 		dir := t.TempDir()
 		writeLists(t, dir, c[0], c[1], c[3], c[2])
@@ -500,7 +508,7 @@ func TestRun(t *testing.T) {
 	}
 
 	// A decision changes, and the table doesn't.
-	writeLists(t, dir, fakeArguments, strings.Replace(fakeOperations, "credentials", "allow no it doesn't", 1), "",
+	writeLists(t, dir, fakeArguments, strings.Replace(fakeOperations, "credentials", "allow SecretAccessKey no it doesn't", 1), "",
 		strings.Replace(fakeSecrets, "AuthToken secret", "AuthToken shown", 1))
 	err = run(true)
 	if err == nil || !strings.Contains(err.Error(), "the table doesn't match AWS CLI 2.0.1") {
@@ -557,6 +565,16 @@ func TestReport(t *testing.T) {
 	want := "4 commands changed\n~ a args: +--z ---y\n- a gone\n+ a new\n~ a order: order of arguments\n"
 	if out.String() != want {
 		t.Errorf("got %q, want %q", out.String(), want)
+	}
+	// The pull request has no other view of the changes, so none is left out.
+	many := map[string]table.Command{}
+	for i := range 500 {
+		many[strings.Repeat("x", i+1)] = cmd()
+	}
+	out.Reset()
+	tool{out: &out}.report(&table.Table{}, &table.Table{Services: map[string]map[string]table.Command{"a": many}})
+	if n := strings.Count(out.String(), "\n+ "); n != 500 {
+		t.Errorf("%d of 500 changes reported", n)
 	}
 }
 

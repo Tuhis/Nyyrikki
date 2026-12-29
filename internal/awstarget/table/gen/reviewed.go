@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -11,10 +12,10 @@ import (
 // don't settle. Every entry must be used, so that the lists don't keep
 // decisions about things that are gone.
 type reviewed struct {
-	args    map[string]*argReview  // "service command --arg"; "*" for service or command
-	ops     map[string]*opReview   // "service:Operation"
-	outputs map[string]*nameReview // "service:Name"
-	secrets map[string]*nameReview // "Name", or "service:Name" for one service
+	args    map[string]*argReview    // "service command --arg"; "*" for service or command
+	ops     map[string]*opReview     // "service:Operation"
+	outputs map[string]*outputReview // "service:Name"
+	secrets map[string]*nameReview   // "Name", or "service:Name" for one service
 }
 
 type argReview struct {
@@ -27,19 +28,28 @@ type argReview struct {
 }
 
 type opReview struct {
-	class string // credentials, cli-code, allow
+	class string   // credentials, cli-code, allow
+	names []string // what an "allow" covers in the operation's result
 	line  string
 	used  bool
 }
 
+// outputReview is a name in results that is no reason to refuse, in the
+// given number of operations. One more operation needs another look.
+type outputReview struct {
+	count int
+	line  string
+	ops   map[string]bool
+}
+
 type nameReview struct {
-	class string // secret, shown, identifier; empty for an output
+	class string // secret, shown, identifier
 	line  string
 	used  bool
 }
 
 func readReviewed(dir string) (*reviewed, error) {
-	r := &reviewed{args: map[string]*argReview{}, ops: map[string]*opReview{}, outputs: map[string]*nameReview{}, secrets: map[string]*nameReview{}}
+	r := &reviewed{args: map[string]*argReview{}, ops: map[string]*opReview{}, outputs: map[string]*outputReview{}, secrets: map[string]*nameReview{}}
 	err := readList(filepath.Join(dir, "arguments.txt"), func(line string, f []string) error {
 		if len(f) < 4 || !strings.HasPrefix(f[2], "--") {
 			return fmt.Errorf("want: service command --argument class [member…] [nargs=N]")
@@ -72,34 +82,40 @@ func readReviewed(dir string) (*reviewed, error) {
 	}
 	err = readList(filepath.Join(dir, "operations.txt"), func(line string, f []string) error {
 		if len(f) < 2 || strings.Count(f[0], ":") != 1 {
-			return fmt.Errorf("want: service:Operation class [reason]")
+			return fmt.Errorf("want: service:Operation class [names] [reason]")
 		}
+		o := &opReview{class: f[1], line: line}
 		switch f[1] {
 		case "credentials", "cli-code":
 		case "allow":
-			if len(f) < 3 {
-				return fmt.Errorf("allow needs a reason")
+			if len(f) < 4 {
+				return fmt.Errorf("allow needs the names it covers and a reason")
 			}
+			o.names = strings.Split(f[2], ",")
 		default:
 			return fmt.Errorf("unknown class %q", f[1])
 		}
 		if r.ops[f[0]] != nil {
 			return fmt.Errorf("a second entry for %s", f[0])
 		}
-		r.ops[f[0]] = &opReview{class: f[1], line: line}
+		r.ops[f[0]] = o
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	err = readList(filepath.Join(dir, "outputs.txt"), func(line string, f []string) error {
-		if len(f) < 2 || strings.Count(f[0], ":") != 1 {
-			return fmt.Errorf("want: service:Name reason")
+		if len(f) < 3 || strings.Count(f[0], ":") != 1 {
+			return fmt.Errorf("want: service:Name operations reason")
+		}
+		n, err := strconv.Atoi(f[1])
+		if err != nil {
+			return fmt.Errorf("not a number of operations: %q", f[1])
 		}
 		if r.outputs[f[0]] != nil {
 			return fmt.Errorf("a second entry for %s", f[0])
 		}
-		r.outputs[f[0]] = &nameReview{line: line}
+		r.outputs[f[0]] = &outputReview{count: n, line: line, ops: map[string]bool{}}
 		return nil
 	})
 	if err != nil {
@@ -175,11 +191,14 @@ func (r *reviewed) unused() []string {
 			out = append(out, o.line)
 		}
 	}
-	for _, names := range []map[string]*nameReview{r.outputs, r.secrets} {
-		for _, n := range names {
-			if !n.used {
-				out = append(out, n.line)
-			}
+	for _, n := range r.outputs {
+		if len(n.ops) == 0 {
+			out = append(out, n.line)
+		}
+	}
+	for _, n := range r.secrets {
+		if !n.used {
+			out = append(out, n.line)
 		}
 	}
 	return out

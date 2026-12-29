@@ -66,6 +66,16 @@ func TestEmbedded(t *testing.T) {
 		{"cognito-idp", "describe-user-pool-client"}:           RefusedCredentials,
 		{"ec2", "describe-vpn-connections"}:                    RefusedCredentials,
 		{"sagemaker", "create-presigned-domain-url"}:           RefusedCredentials,
+		// Found in the review of #93: codes, a plain "value", and links.
+		{"ssm", "create-activation"}:                     RefusedCredentials,
+		{"eks", "register-cluster"}:                      RefusedCredentials,
+		{"apigateway", "get-api-key"}:                    RefusedCredentials,
+		{"appsync", "create-api-key"}:                    RefusedCredentials,
+		{"directconnect", "describe-virtual-interfaces"}: RefusedCredentials,
+		{"devicefarm", "create-test-grid-url"}:           RefusedCredentials,
+		{"location", "describe-key"}:                     RefusedCredentials,
+		{"route53globalresolver", "get-access-token"}:    RefusedCredentials,
+		{"eks", "describe-cluster"}:                      "",
 		// The account's own data (docs/11 §6).
 		{"secretsmanager", "get-secret-value"}: "",
 		{"rds", "describe-db-instances"}:       "",

@@ -27,7 +27,9 @@ lists.
    - **an operation that may return a credential**: does its result still
      work after the approval, without Nyyrikki? `operations.txt` says when
      to refuse. If the name holds no such credential in any operation of
-     the service, it goes in `outputs.txt` instead.
+     the service, it goes in `outputs.txt` instead. Read the
+     descriptions of new operations too: a credential called `id` or `url`
+     isn't found.
    - **a secret-sounding name**: is the value itself secret, or does it
      only name one?
    - **an operation replaced by the CLI's own code**: refuse it, unless the

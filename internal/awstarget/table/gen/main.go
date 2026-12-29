@@ -41,8 +41,6 @@ const (
 	signerFingerprint = "fb5db77fd5c118b80511ada8a6310acc4672475c"
 	downloads         = "https://awscli.amazonaws.com"
 	maxZip            = 512 << 20
-	// maxReport bounds how many commands a change is reported with.
-	maxReport = 200
 )
 
 type tool struct {
@@ -193,11 +191,7 @@ func (t tool) report(old, now *table.Table) {
 	}
 	slices.SortFunc(lines, func(x, y string) int { return strings.Compare(x[2:]+x[:1], y[2:]+y[:1]) })
 	_, _ = fmt.Fprintf(t.out, "%d commands changed\n", len(lines))
-	for i, l := range lines {
-		if i == maxReport {
-			_, _ = fmt.Fprintf(t.out, "… and %d more\n", len(lines)-i)
-			break
-		}
+	for _, l := range lines {
 		_, _ = fmt.Fprintln(t.out, l)
 	}
 }

@@ -25,17 +25,23 @@ var leftOut = map[string]bool{"cli-input-yaml": true, "generate-cli-skeleton": t
 // outputs.txt.
 var (
 	// credentialOutput matches an output member that may hold one.
-	credentialOutput = regexp.MustCompile(`(?i)password|secret|token|credential|privatekey|apikey|passphrase|presharedkey|streamkey|authcode|stringseed|keymaterial|contextassertion|gatewayconfiguration$|sampleconfiguration$`)
+	credentialOutput = regexp.MustCompile(`(?i)password|secret|token|credential|privatekey|apikey|passphrase|presharedkey|streamkey|` +
+		`auth_?(code|key)|mackey|stringseed|keymaterial|contextassertion|gatewayconfiguration$|sampleconfiguration$|` +
+		`activation(code|key)|(unlock|challenge|device|invite|credit)code$|registrationscript|personalpin`)
 	// notCredentialOutput matches the endings that make it something else: a
 	// pointer to a secret, a setting, or a paging or revision token.
 	notCredentialOutput = regexp.MustCompile(`(?i)(arns?|ids?|names?|version|status|type|endpoint|url|jsonkey|xpath|param|header|expression|` +
 		`(next|pagination|page|client|clientrequest|change|idempotency|update|lock|continuation|creation|forward|backward|sequence|version)token)$`)
 	// credentialPart matches the member that holds the secret itself, in a
-	// structure with a matching name, such as streamKey's "value".
+	// structure that has, or is used under, a matching name: "value" in an
+	// ApiKey.
 	credentialPart = regexp.MustCompile(`(?i)^(value|key|secret|literal)$`)
-	// credentialURL matches the operations and the output members for an
-	// address that lets in whoever opens it.
-	credentialURL = regexp.MustCompile(`(?i)(signed|login|signin|stream|embed|authorized|ui).*ur[li]s?$`)
+	// resultShape matches what the models add to the name of a whole result.
+	resultShape = regexp.MustCompile(`(Response|Result|Output)$`)
+	// credentialURL matches an output member for an address that lets in
+	// whoever opens it, and urlOperation an operation that makes any address.
+	credentialURL = regexp.MustCompile(`(?i)(signed|login|signin|stream|embed|authorized|ui|webhook|invitation|bundle).*ur[li]s?$`)
+	urlOperation  = regexp.MustCompile(`(?i)ur[li]s?$`)
 )
 
 // generator turns a build into a table, collecting everything nobody has
@@ -99,6 +105,12 @@ func generate(b *build, version string, rev *reviewed) (*table.Table, []string) 
 		}
 		t.Services[c.service][name] = g.command(m, op, c, dir+":"+opName)
 	}
+	for _, o := range rev.outputs {
+		if n := len(o.ops); n > 0 && n != o.count {
+			g.problem("name in the results of %d operations, reviewed for %d: %s (%s)", n, o.count,
+				o.line, strings.Join(slices.Sorted(maps.Keys(o.ops)), ", "))
+		}
+	}
 	for _, line := range rev.unused() {
 		g.problem("reviewed, but not in this build: %s", line)
 	}
@@ -116,8 +128,8 @@ func (g *generator) command(m *model, op *operation, c command, id string) table
 			return out
 		}
 	}
-	if !c.waiter && rev == nil {
-		if names := g.credentials(m, op, id); len(names) > 0 {
+	if !c.waiter {
+		if names := g.credentials(m, op, id, rev); len(names) > 0 {
 			g.problem("operation that may return a credential: %s (%s)", id, strings.Join(names, ", "))
 		}
 	}
@@ -366,52 +378,71 @@ func (m *model) hasBody(output string) bool {
 }
 
 // credentials returns what in an operation's result may be a credential, by
-// name, at any depth, and isn't on the reviewed list.
-func (g *generator) credentials(m *model, op *operation, id string) []string {
-	if op.Output == nil {
-		return nil
-	}
-	found, seen := map[string]bool{}, map[string]bool{}
-	add := func(name string) {
-		if rev := g.rev.outputs[m.dir+":"+name]; rev != nil {
-			rev.used = true
-			return
+// name, at any depth, and neither rev, the operation's own entry, nor the list
+// of names covers.
+func (g *generator) credentials(m *model, op *operation, id string, rev *opReview) []string {
+	found := m.credentialNames(op, id)
+	if rev != nil {
+		for _, n := range rev.names {
+			if !found[n] {
+				g.problem("reviewed, but not in the result of %s: %s", id, n)
+			}
+			delete(found, n)
 		}
+	}
+	for n := range found {
+		if o := g.rev.outputs[m.dir+":"+n]; o != nil {
+			o.ops[id] = true
+			delete(found, n)
+		}
+	}
+	return slices.Sorted(maps.Keys(found))
+}
+
+func (m *model) credentialNames(op *operation, id string) map[string]bool {
+	found, seen := map[string]bool{}, map[string]bool{}
+	if op.Output == nil {
+		return found
+	}
+	if _, name, _ := strings.Cut(id, ":"); urlOperation.MatchString(name) {
 		found[name] = true
 	}
-	if _, name, _ := strings.Cut(id, ":"); credentialURL.MatchString(name) {
-		add(name)
-	}
-	var walk func(string)
 	named := func(n string) bool {
 		return credentialURL.MatchString(n) || credentialOutput.MatchString(n) && !notCredentialOutput.MatchString(n)
 	}
+	parts := func(shape string) {
+		for p := range m.Shapes[shape].Members {
+			if credentialPart.MatchString(p) {
+				found[shape+"."+p] = true
+			}
+		}
+	}
+	var walk func(string)
 	walk = func(name string) {
 		if seen[name] {
 			return
 		}
 		seen[name] = true
 		s := m.Shapes[name]
+		if s.Type == "structure" && named(resultShape.ReplaceAllString(name, "")) {
+			parts(name)
+		}
 		for n, r := range s.Members {
 			walk(r.Shape)
 			if r.IdempotencyToken || !named(n) {
 				continue
 			}
-			t := m.Shapes[r.Shape]
-			for t.Type == "list" {
-				t = m.Shapes[t.Member.Shape]
+			inner := r.Shape
+			for m.Shapes[inner].Type == "list" {
+				inner = m.Shapes[inner].Member.Shape
 			}
-			switch t.Type {
+			switch t := m.Shapes[inner]; t.Type {
 			case "string", "blob", "map":
 				if len(t.Enum) == 0 {
-					add(n)
+					found[n] = true
 				}
 			case "structure":
-				for p := range t.Members {
-					if credentialPart.MatchString(p) {
-						add(n + "." + p)
-					}
-				}
+				parts(inner)
 			}
 		}
 		for _, r := range []*ref{s.Member, s.Key, s.Value} {
@@ -421,7 +452,7 @@ func (g *generator) credentials(m *model, op *operation, id string) []string {
 		}
 	}
 	walk(op.Output.Shape)
-	return slices.Sorted(maps.Keys(found))
+	return found
 }
 
 // find returns the key of m that the CLI writes as name: "DBName" is

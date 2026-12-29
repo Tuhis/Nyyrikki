@@ -1,2 +1,2 @@
 internal/awstarget/table/reviewed/operations.txt
-grafana:CreateWorkspaceApiKey credentials
+athena:GetResourceDashboard credentials
