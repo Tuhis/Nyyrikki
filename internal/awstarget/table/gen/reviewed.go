@@ -19,7 +19,7 @@ type reviewed struct {
 }
 
 type argReview struct {
-	class   string   // value, secret, refuse, stdin, stdout
+	class   string   // value, fields, secret, refuse, stdin, stdout
 	members []string // the operation's parameters it sets
 	nargs   *string  // where the CLI's index has it wrong
 	wide    bool     // for every command of a service
@@ -66,7 +66,7 @@ func readReviewed(dir string) (*reviewed, error) {
 			}
 		}
 		switch a.class {
-		case "value", "secret", "refuse", "stdin", "stdout":
+		case "value", "fields", "secret", "refuse", "stdin", "stdout":
 		default:
 			return fmt.Errorf("unknown class %q", a.class)
 		}

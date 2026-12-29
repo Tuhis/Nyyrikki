@@ -399,13 +399,15 @@ func TestReviewedArguments(t *testing.T) {
 	rows := append(fakeRows(),
 		row{"aws.thing", "put-thing", "in", "string", nil, false}, row{"aws.thing", "put-thing", "no", "string", nil, false},
 		row{"aws.thing", "put-thing", "key", "string", nil, false}, row{"aws.thing", "put-thing", "many", "string", nil, false},
-		row{"aws.thing", "put-thing", "copy", "string", nil, false})
+		row{"aws.thing", "put-thing", "copy", "string", nil, false},
+		row{"aws.thing", "put-thing", "text", "string", nil, false})
 	tab, problems := fakeGenerate(t, rows, fakeFiles(), fakeArguments+`
 thing put-thing --in stdin
 thing put-thing --no refuse
 thing put-thing --key secret
 thing put-thing --many value Parts nargs=*
 thing put-thing --copy value Code
+thing put-thing --text fields
 `, fakeOperations, fakeSecrets)
 	if len(problems) > 0 {
 		t.Fatalf("problems: %q", problems)
@@ -415,7 +417,7 @@ thing put-thing --copy value Code
 		args[a.Name] = a
 	}
 	if args["in"].Path != table.PathIn || !args["no"].Refused || !args["key"].Secret || args["many"].NArgs != "*" ||
-		!args["copy"].Secret || !slices.Contains(args["many"].SecretKeys, "Env") {
+		!args["copy"].Secret || !args["text"].Fields || args["copy"].Fields || !slices.Contains(args["many"].SecretKeys, "Env") {
 		t.Errorf("%+v", args)
 	}
 }

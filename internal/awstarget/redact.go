@@ -75,6 +75,10 @@ func shorthandSecret(arg *table.Arg, v string) bool {
 			return true
 		}
 	}
+	// The CLI's own code takes anything before the first "=" as the key.
+	if key, _, ok := strings.Cut(v, "="); ok && arg.Fields && arg.SecretKey(key) {
+		return true
+	}
 	if len(arg.SecretKeys) == 0 {
 		return false
 	}

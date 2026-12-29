@@ -23,7 +23,8 @@ lists.
 2. Review each line it prints and add an entry to a list:
    - **an argument the CLI added or changed**: read its code in the
      [CLI's source](https://github.com/aws/aws-cli) at the version's tag.
-     Does it open a file, or run another program?
+     Does it open a file, or run another program? Does it read JSON or
+     `key=value` out of a string? Then its class is `fields`.
    - **an operation that may return a credential**: does its result still
      work after the approval, without Nyyrikki? `operations.txt` says when
      to refuse. If the name holds no such credential in any operation that

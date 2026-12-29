@@ -154,6 +154,7 @@ func TestRefuses(t *testing.T) {
 		"space Python skips":      {args: with(attr, "file:///dev/stdin"), stdin: "\u00a0{}", detail: DetailJSON},
 		"empty stdin for JSON":    {args: with(attr, "file:///dev/stdin"), detail: DetailJSON},
 		"broken inline JSON":      {args: with(attr, `{"a":`), detail: DetailJSON},
+		"fields that aren't JSON": {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", "file:///dev/stdin"}, stdin: "x", detail: DetailJSON},
 		"broken after odd space":  {args: with(attr, "\x1c{\"a\":{}}"), detail: DetailJSON},
 		"stdin among list values": {args: []string{"ec2", "stop-instances", "--instance-ids", "i", "file:///dev/stdin"}, stdin: "[]", detail: DetailPath},
 		"cli-input-json, text":    {args: []string{"sqs", "send-message", "--cli-input-json", "QueueUrl=q"}, detail: DetailJSON},
@@ -219,6 +220,9 @@ func TestTableAndGlobals(t *testing.T) {
 			for _, a := range c.Args {
 				if _, _, err := arity(a.NArgs); err != nil {
 					t.Errorf("%s %s %s: value count %q", s, o, a.Name, a.NArgs)
+				}
+				if a.Name != flagJSON && !structured(&a) && len(a.SecretKeys) > 0 {
+					t.Errorf("%s %s --%s has secret keys, but its keys aren't looked at", s, o, a.Name)
 				}
 				if a.Positional {
 					positionals++
@@ -330,27 +334,33 @@ func TestDisplay(t *testing.T) {
 		want      string // the end of the command line
 		wantStdin string
 	}{
-		"nothing secret":       {args: []string{"sqs", "send-message", "--queue-url", "q", "--message-body", "a b"}, want: `aws sqs send-message --queue-url q --message-body 'a b'`},
-		"hidden characters":    {args: []string{"sqs", "send-message", "--queue-url", "q", "--message-body", "a\u202eb\nc"}, want: `--message-body 'a\u{202e}b\u{a}c'`},
-		"secret flag":          {args: []string{"rds", "modify-db-instance", "--db-instance-identifier", "d", "--master-user-password", s}, want: "--db-instance-identifier d --master-user-password '" + m + "'"},
-		"secret flag=":         {args: []string{"rds", "modify-db-instance", "--db-instance-identifier", "d", "--master-user-password=" + s}, want: "'--master-user-password=" + m + "'"},
-		"secret named only":    {args: []string{"elasticache", "modify-replication-group", "--replication-group-id", "g", "--auth-token", s}, want: "--auth-token '" + m + "'"},
-		"secret-id is shown":   {args: []string{"secretsmanager", "delete-secret", "--secret-id", "X"}, want: "aws secretsmanager delete-secret --secret-id X"},
-		"next-token is shown":  {args: []string{"sqs", "list-queues", "--next-token", "X"}, want: "--next-token X"},
-		"secret from stdin":    {args: []string{"secretsmanager", "put-secret-value", "--secret-id", "X", "--secret-string", "file:///dev/stdin"}, stdin: s, want: "--secret-id X --secret-string file:///dev/stdin", wantStdin: m},
-		"text on stdin":        {args: []string{"sqs", "send-message", "--queue-url", "q", "--message-body", "file:///dev/stdin"}, stdin: "one\ntwo\n", want: "--message-body file:///dev/stdin", wantStdin: "one\ntwo\n"},
-		"binary on stdin":      {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--body", "/dev/stdin"}, stdin: "a\x01", want: "--body /dev/stdin", wantStdin: textsafe.Binary([]byte("a\x01"))},
-		"inline JSON":          {args: []string{"secretsmanager", "create-secret", "--cli-input-json", `{"Name": "n",  "SecretString":"` + s + `"}`}, want: `'{"Name": "n",  "SecretString":"` + m + `"}'`},
-		"JSON on stdin":        {args: []string{"secretsmanager", "create-secret", "--cli-input-json", "file:///dev/stdin"}, stdin: "{\n \"Name\": \"n\",\n \"SecretString\": \"" + s + "\"\n}\n", want: "file:///dev/stdin", wantStdin: "{\n \"Name\": \"n\",\n \"SecretString\": \"" + m + "\"\n}\n"},
-		"escaped key":          {args: []string{"secretsmanager", "create-secret", "--cli-input-json", `{"Name":"n","\u0053ecretString":"` + s + `"}`}, want: `'{"Name":"n","\u0053ecretString":"` + m + `"}'`},
-		"key twice":            {args: []string{"secretsmanager", "create-secret", "--cli-input-json", `{"SecretString":"` + s + `","SecretString":"` + s + `"}`}, want: `'{"SecretString":"` + m + `","SecretString":"` + m + `"}'`},
-		"below, shorthand":     {args: append(slices.Clone(lambda), "Variables={A="+s+"}"), want: "--environment " + whole("Variables={A="+s+"}")},
-		"below, odd spaces":    {args: append(slices.Clone(lambda), "Variables \t@ = {A="+s+"}"), want: "--environment " + whole("Variables \t@ = {A="+s+"}")},
-		"below, JSON":          {args: append(slices.Clone(lambda), `{"Variables":{"A":"`+s+`"}}`), want: `'{"Variables":"` + textsafe.Redacted([]byte(`{"A":"`+s+`"}`)) + `"}'`},
-		"key of a map":         {args: []string{"glue", "start-job-run", "--job-name", "j", "--arguments", "db-password=" + s + ",x=y"}, want: "--arguments " + whole("db-password="+s+",x=y")},
-		"key of a map, JSON":   {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--metadata", `{"x":"y","my-Token":"` + s + `"}`}, want: `'{"x":"y","my-Token":"` + m + `"}'`},
-		"no key":               {args: []string{"ec2", "modify-instance-attribute", "--instance-id", "i", "--user-data", s}, want: "--user-data " + whole(s)},
-		"base64 like a key":    {args: []string{"ec2", "modify-instance-attribute", "--instance-id", "i", "--user-data", "aHVudGVyMg="}, want: "--user-data " + whole("aHVudGVyMg=")},
+		"nothing secret":      {args: []string{"sqs", "send-message", "--queue-url", "q", "--message-body", "a b"}, want: `aws sqs send-message --queue-url q --message-body 'a b'`},
+		"hidden characters":   {args: []string{"sqs", "send-message", "--queue-url", "q", "--message-body", "a\u202eb\nc"}, want: `--message-body 'a\u{202e}b\u{a}c'`},
+		"secret flag":         {args: []string{"rds", "modify-db-instance", "--db-instance-identifier", "d", "--master-user-password", s}, want: "--db-instance-identifier d --master-user-password '" + m + "'"},
+		"secret flag=":        {args: []string{"rds", "modify-db-instance", "--db-instance-identifier", "d", "--master-user-password=" + s}, want: "'--master-user-password=" + m + "'"},
+		"secret named only":   {args: []string{"elasticache", "modify-replication-group", "--replication-group-id", "g", "--auth-token", s}, want: "--auth-token '" + m + "'"},
+		"secret-id is shown":  {args: []string{"secretsmanager", "delete-secret", "--secret-id", "X"}, want: "aws secretsmanager delete-secret --secret-id X"},
+		"next-token is shown": {args: []string{"sqs", "list-queues", "--next-token", "X"}, want: "--next-token X"},
+		"secret from stdin":   {args: []string{"secretsmanager", "put-secret-value", "--secret-id", "X", "--secret-string", "file:///dev/stdin"}, stdin: s, want: "--secret-id X --secret-string file:///dev/stdin", wantStdin: m},
+		"text on stdin":       {args: []string{"sqs", "send-message", "--queue-url", "q", "--message-body", "file:///dev/stdin"}, stdin: "one\ntwo\n", want: "--message-body file:///dev/stdin", wantStdin: "one\ntwo\n"},
+		"binary on stdin":     {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--body", "/dev/stdin"}, stdin: "a\x01", want: "--body /dev/stdin", wantStdin: textsafe.Binary([]byte("a\x01"))},
+		"inline JSON":         {args: []string{"secretsmanager", "create-secret", "--cli-input-json", `{"Name": "n",  "SecretString":"` + s + `"}`}, want: `'{"Name": "n",  "SecretString":"` + m + `"}'`},
+		"JSON on stdin":       {args: []string{"secretsmanager", "create-secret", "--cli-input-json", "file:///dev/stdin"}, stdin: "{\n \"Name\": \"n\",\n \"SecretString\": \"" + s + "\"\n}\n", want: "file:///dev/stdin", wantStdin: "{\n \"Name\": \"n\",\n \"SecretString\": \"" + m + "\"\n}\n"},
+		"escaped key":         {args: []string{"secretsmanager", "create-secret", "--cli-input-json", `{"Name":"n","\u0053ecretString":"` + s + `"}`}, want: `'{"Name":"n","\u0053ecretString":"` + m + `"}'`},
+		"key twice":           {args: []string{"secretsmanager", "create-secret", "--cli-input-json", `{"SecretString":"` + s + `","SecretString":"` + s + `"}`}, want: `'{"SecretString":"` + m + `","SecretString":"` + m + `"}'`},
+		"below, shorthand":    {args: append(slices.Clone(lambda), "Variables={A="+s+"}"), want: "--environment " + whole("Variables={A="+s+"}")},
+		"below, odd spaces":   {args: append(slices.Clone(lambda), "Variables \t@ = {A="+s+"}"), want: "--environment " + whole("Variables \t@ = {A="+s+"}")},
+		"below, JSON":         {args: append(slices.Clone(lambda), `{"Variables":{"A":"`+s+`"}}`), want: `'{"Variables":"` + textsafe.Redacted([]byte(`{"A":"`+s+`"}`)) + `"}'`},
+		"key of a map":        {args: []string{"glue", "start-job-run", "--job-name", "j", "--arguments", "db-password=" + s + ",x=y"}, want: "--arguments " + whole("db-password="+s+",x=y")},
+		"key of a map, JSON":  {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--metadata", `{"x":"y","my-Token":"` + s + `"}`}, want: `'{"x":"y","my-Token":"` + m + `"}'`},
+		"no key":              {args: []string{"ec2", "modify-instance-attribute", "--instance-id", "i", "--user-data", s}, want: "--user-data " + whole(s)},
+		"base64 like a key":   {args: []string{"ec2", "modify-instance-attribute", "--instance-id", "i", "--user-data", "aHVudGVyMg="}, want: "--user-data " + whole("aHVudGVyMg=")},
+		// Strings the CLI's own code reads fields from.
+		"fields, inline":       {args: []string{"datapipeline", "activate-pipeline", "--pipeline-id", "p", "--parameter-values", "*myRDSPassword=" + s, "a=b"}, want: "--parameter-values " + whole("*myRDSPassword="+s) + " a=b"},
+		"fields, odd key":      {args: []string{"datapipeline", "activate-pipeline", "--pipeline-id", "p", "--parameter-values", "password é=" + s}, want: "--parameter-values " + whole("password é="+s)},
+		"fields, JSON":         {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", `{"objects":[{"id":"db","*password":"` + s + `"}]}`}, want: `'{"objects":[{"id":"db","*password":"` + m + `"}]}'`},
+		"fields, stdin":        {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", "file:///dev/stdin"}, stdin: `{"objects":[{"id":"db","*password":"` + s + `"}]}`, want: "file:///dev/stdin", wantStdin: `{"objects":[{"id":"db","*password":"` + m + `"}]}`},
+		"fields, tags":         {args: []string{"emr", "add-tags", "--resource-id", "j", "--tags", "a=b", "token=" + s}, want: "--tags a=b " + whole("token="+s)},
 		"plain shorthand":      {args: []string{"ec2", "create-tags", "--resources", "i", "--tags", "Key=team,Value=a"}, want: "--tags Key=team,Value=a"},
 		"one of several":       {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--metadata", "a=b"}, want: "--metadata a=b"},
 		"path and secret flag": {args: []string{"lambda", "invoke", "--function-name", "f", "--payload", s, "/dev/stdout"}, want: "--payload '" + m + "' /dev/stdout"},

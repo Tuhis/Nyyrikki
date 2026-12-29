@@ -5,7 +5,9 @@
 #   service command --argument class [member...] [nargs=N]
 #
 # class   value   an ordinary value; the CLI opens no file named by it
-#         secret  the same, but never shown
+#         fields  a string the CLI's code reads as JSON or key=value; the
+#                 values of its secret-sounding keys aren't shown
+#         secret  an ordinary value, but never shown
 #         refuse  not allowed
 #         stdin   a bare path that is read
 #         stdout  a bare path that is written, given without a flag
@@ -58,7 +60,7 @@ cloudsearch define-index-field --source-field value IndexField
 cloudsearch define-index-field --type value IndexField
 cloudsearchdomain search --search-query value query
 cloudsearchdomain suggest --suggest-query value query
-cloudwatch put-metric-data --dimensions value
+cloudwatch put-metric-data --dimensions fields
 cloudwatch put-metric-data --metric-name value
 cloudwatch put-metric-data --statistic-values value
 cloudwatch put-metric-data --storage-resolution value
@@ -74,13 +76,13 @@ context get-ontology --ontology-version value version
 context search-agent-context --search-query value query
 controltower * --landing-zone-version value version
 customer-profiles * --replica-region value Region
-datapipeline activate-pipeline --parameter-values value parameterValues
-datapipeline activate-pipeline --parameter-values-uri value parameterValues
+datapipeline activate-pipeline --parameter-values fields parameterValues
+datapipeline activate-pipeline --parameter-values-uri fields parameterValues
 datapipeline get-pipeline-definition --pipeline-version value version
-datapipeline put-pipeline-definition --parameter-objects value parameterObjects
-datapipeline put-pipeline-definition --parameter-values value parameterValues
-datapipeline put-pipeline-definition --parameter-values-uri value parameterValues
-datapipeline put-pipeline-definition --pipeline-definition value pipelineObjects
+datapipeline put-pipeline-definition --parameter-objects fields parameterObjects
+datapipeline put-pipeline-definition --parameter-values fields parameterValues
+datapipeline put-pipeline-definition --parameter-values-uri fields parameterValues
+datapipeline put-pipeline-definition --pipeline-definition fields pipelineObjects
 datapipeline query-objects --objects-query value query
 deploy create-deployment --github-location value
 deploy create-deployment --s3-location value
@@ -132,7 +134,7 @@ ecs start-task --disable-execute-command value
 ecs update-daemon --disable-execute-command value
 ecs update-service --disable-execute-command value
 eks * --kubernetes-version value version
-emr add-tags --tags value Tags
+emr add-tags --tags fields Tags
 emr list-clusters --active value ClusterStates
 emr list-clusters --cluster-states value ClusterStates
 emr list-clusters --failed value ClusterStates

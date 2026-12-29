@@ -391,9 +391,9 @@ func namesFile(v string) bool {
 }
 
 // structured reports whether the CLI parses a's value, as JSON or as its
-// shorthand.
+// shorthand, or its own code reads fields from it.
 func structured(a *table.Arg) bool {
-	return a.Type == "structure" || a.Type == "list" || a.Type == "map"
+	return a.Type == "structure" || a.Type == "list" || a.Type == "map" || a.Fields
 }
 
 // values checks the values of one argument (docs/11 D6) and adds them to

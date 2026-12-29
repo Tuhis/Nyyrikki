@@ -213,6 +213,8 @@ func (g *generator) arg(m *model, op *operation, c command, a indexArg, members 
 		out.NArgs = *rev.nargs
 	}
 	switch rev.class {
+	case "fields":
+		out.Fields = true
 	case "secret":
 		out.Secret = true
 	case "refuse":
