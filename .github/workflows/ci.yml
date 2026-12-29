@@ -37,12 +37,9 @@ jobs:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup-go
         with:
           go-version: ${{ matrix.go }}
-          # The latest patch, not a cached one: govulncheck flags fixed
-          # standard-library vulnerabilities in older patches (docs/01 D1).
-          check-latest: true
       - name: Build static binaries
         env:
           CGO_ENABLED: "0"
@@ -57,15 +54,16 @@ jobs:
       # (docs/10), and one link per CPU ran the runners out of disk (#75).
       - name: Test
         run: go test -race -count=1 -p 2 ./...
+      - if: always()
+        uses: ./.github/actions/save-go-modules
 
   gates:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup-go
         with:
           go-version: "1.26.x"
-          check-latest: true
       - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
         with:
           version: ${{ env.HELM_VERSION }}
@@ -87,6 +85,8 @@ jobs:
       - name: gates-selftest
         # Every gate must fail on its canary (docs/01 §5.6, G4).
         run: scripts/gates-selftest.sh
+      - if: always()
+        uses: ./.github/actions/save-go-modules
 
   image:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
