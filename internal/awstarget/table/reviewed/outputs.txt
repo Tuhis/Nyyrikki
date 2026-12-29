@@ -18,7 +18,6 @@ appflow:OAuth2Defaults.tokenUrls 2:83805f55 the name of a setting, an address, a
 appflow:OAuth2Properties.tokenUrlCustomProperties 1:cadca9a7 the name of a setting, an address, a public key or another word that only sounds like a credential
 appintegrations:AuthConfig.CredentialProviderIdentifier 1:9cdaf339 the name of a setting, an address, a public key or another word that only sounds like a credential
 artifact:GetTermForReportResponse.termToken 1:fe6b22b0 the name of a setting, an address, a public key or another word that only sounds like a credential
-bedrock-agentcore-control:ApiKeyCredentialProvider.credentialPrefix 4:9dd2f756 the name of a setting, an address, a public key or another word that only sounds like a credential
 bedrock-agentcore-control:Oauth2AuthorizationServerMetadata.tokenEndpointAuthMethods 3:d3afc1b0 the name of a setting, an address, a public key or another word that only sounds like a credential
 bedrock-agentcore-control:TokenExchangeGrantTypeConfigType.actorTokenScopes 3:d3afc1b0 the name of a setting, an address, a public key or another word that only sounds like a credential
 bedrock:Offer.offerToken 1:a60d16e6 the name of a setting, an address, a public key or another word that only sounds like a credential
@@ -52,9 +51,11 @@ lightsail:WafAtpConfig.passwordField 2:d0f73111 the name of a setting, an addres
 logs:PatternToken.tokenString 1:bc6a64cf the name of a setting, an address, a public key or another word that only sounds like a credential
 mediatailor:SecretsManagerAccessTokenConfiguration.SecretStringKey 4:7e2d764f the name of a setting, an address, a public key or another word that only sounds like a credential
 omics:RegistryMapping.upstreamRegistryUrl 2:3ffeae2c the name of a setting, an address, a public key or another word that only sounds like a credential
+qbusiness:OAuth2ClientCredentialConfiguration.authorizationUrl 1:3588ac1c the name of a setting, an address, a public key or another word that only sounds like a credential
 qbusiness:OpenIDConnectProviderConfiguration.secretsRole 1:c8edf15a the name of a setting, an address, a public key or another word that only sounds like a credential
 qconnect:RemoveKnowledgeBaseTemplateUri 1:45b69619 the name of a setting, an address, a public key or another word that only sounds like a credential
 qconnect:UpdateKnowledgeBaseTemplateUri 1:01e5e655 the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:OAuthClientApplication.OAuthAuthorizationEndpointUrl 1:cb712a4f the name of a setting, an address, a public key or another word that only sounds like a credential
 quicksight:OAuthParameters.IdentityProviderCACertificatesBundleS3Uri 3:c42320ce the name of a setting, an address, a public key or another word that only sounds like a credential
 quicksight:User.ExternalLoginFederationProviderUrl 3:a72aed74 the name of a setting, an address, a public key or another word that only sounds like a credential
 quicksight:WebCrawlerParameters.LoginPageUrl 3:c42320ce the name of a setting, an address, a public key or another word that only sounds like a credential
@@ -74,6 +75,7 @@ wafv2:WebACL.TokenDomains 2:4dbe87b4 the name of a setting, an address, a public
 wickr:RegisterOidcConfigTestResponse.tokenEndpointAuthMethodsSupported 1:99ea6e54 the name of a setting, an address, a public key or another word that only sounds like a credential
 wisdom:RemoveKnowledgeBaseTemplateUri 1:c17f3f4e the name of a setting, an address, a public key or another word that only sounds like a credential
 wisdom:UpdateKnowledgeBaseTemplateUri 1:de5ed7f2 the name of a setting, an address, a public key or another word that only sounds like a credential
+workspaces:AgenticConnectorOAuthConfig.AuthorizationUrl 2:28086774 the name of a setting, an address, a public key or another word that only sounds like a credential
 workspaces:DefaultClientBrandingAttributes.ForgotPasswordLink 2:0cb7c67b the name of a setting, an address, a public key or another word that only sounds like a credential
 workspaces:IosClientBrandingAttributes.ForgotPasswordLink 2:0cb7c67b the name of a setting, an address, a public key or another word that only sounds like a credential
 
@@ -274,30 +276,12 @@ secretsmanager:GetSecretValueResponse.SecretString 1:0191c52d what a secret stor
 secretsmanager:SecretValueEntry.SecretBinary 1:dceb847c what a secret store or a key service is asked for: data
 secretsmanager:SecretValueEntry.SecretString 1:dceb847c what a secret store or a key service is asked for: data
 
-agent-registry-control:OAuth2AuthorizationData.authorizationUrl 2:5da17975 an address that asks whoever opens it to sign in, or a caller to prove itself
-assurance:CreateEnvironmentConnectionOutput.authorizationUrl 1:8d59dbaa an address that asks whoever opens it to sign in, or a caller to prove itself
-bedrock-agentcore-control:CreatePaymentConnectorResponse.authorizationUrl 1:fd902035 an address that asks whoever opens it to sign in, or a caller to prove itself
-bedrock-agentcore-control:GetPaymentConnectorResponse.authorizationUrl 1:2ad83c72 an address that asks whoever opens it to sign in, or a caller to prove itself
-bedrock-agentcore-control:OAuth2AuthorizationData.authorizationUrl 5:39d29eb2 an address that asks whoever opens it to sign in, or a caller to prove itself
-bedrock-agentcore-control:UpdatePaymentConnectorResponse.authorizationUrl 1:ecf2dd98 an address that asks whoever opens it to sign in, or a caller to prove itself
-cloudwatchomni:Integration.authorizationUrl 4:25c840f0 an address that asks whoever opens it to sign in, or a caller to prove itself
-codecatalyst:GetSourceRepositoryCloneUrls 1:6b4bf915 an address that asks whoever opens it to sign in, or a caller to prove itself
-connectparticipant:GetAuthenticationUrl 1:3cacd089 an address that asks whoever opens it to sign in, or a caller to prove itself
-context:AuthorizationRequired.authorizationUrl 3:d7d69603 an address that asks whoever opens it to sign in, or a caller to prove itself
-devops-agent:OAuthAdditionalStepDetails.authorizationUrl 1:5304719c an address that asks whoever opens it to sign in, or a caller to prove itself
-devops-agent:Webhook.webhookUrl 1:7949e563 an address that asks whoever opens it to sign in, or a caller to prove itself
-inspector2:CreateCodeSecurityIntegrationResponse.authorizationUrl 1:d6177cbb an address that asks whoever opens it to sign in, or a caller to prove itself
-inspector2:GetCodeSecurityIntegrationResponse.authorizationUrl 1:80b7726f an address that asks whoever opens it to sign in, or a caller to prove itself
-iot-managed-integrations:CreateAccountAssociationResponse.OAuthAuthorizationUrl 1:1d1651d4 an address that asks whoever opens it to sign in, or a caller to prove itself
-iot-managed-integrations:GetAccountAssociationResponse.OAuthAuthorizationUrl 1:c87056e0 an address that asks whoever opens it to sign in, or a caller to prove itself
-iot-managed-integrations:StartAccountAssociationRefreshResponse.OAuthAuthorizationUrl 1:adec28c0 an address that asks whoever opens it to sign in, or a caller to prove itself
-partnercentral-marketing:CreateSocialConnectionAuthorizationUrl 1:dced3eef an address that asks whoever opens it to sign in, or a caller to prove itself
-partnercentral-marketing:CreateSocialConnectionAuthorizationUrlResponse.AuthorizationUrl 1:dced3eef an address that asks whoever opens it to sign in, or a caller to prove itself
-qbusiness:AuthChallengeRequest.authorizationUrl 1:98164a31 an address that asks whoever opens it to sign in, or a caller to prove itself
-qbusiness:OAuth2ClientCredentialConfiguration.authorizationUrl 1:3588ac1c an address that asks whoever opens it to sign in, or a caller to prove itself
-quicksight:OAuthClientApplication.OAuthAuthorizationEndpointUrl 1:cb712a4f an address that asks whoever opens it to sign in, or a caller to prove itself
-securityagent:GetIntegrationOutput.webhookUrl 1:1f57f4e7 an address that asks whoever opens it to sign in, or a caller to prove itself
-securityagent:IntegrationSummary.webhookUrl 1:700931d2 an address that asks whoever opens it to sign in, or a caller to prove itself
-sesv2:CreateDnsSetupUrl 1:27922c74 an address that asks whoever opens it to sign in, or a caller to prove itself
-sqs:GetQueueUrl 1:ac182a06 an address that asks whoever opens it to sign in, or a caller to prove itself
-workspaces:AgenticConnectorOAuthConfig.AuthorizationUrl 2:28086774 an address that asks whoever opens it to sign in, or a caller to prove itself
+codecatalyst:GetSourceRepositoryCloneUrls 1:6b4bf915 an address; using it takes a credential that this result does not show
+devops-agent:Webhook.webhookUrl 1:7949e563 an address; using it takes a credential that this result does not show
+securityagent:GetIntegrationOutput.webhookUrl 1:1f57f4e7 an address; using it takes a credential that this result does not show
+securityagent:IntegrationSummary.webhookUrl 1:700931d2 an address; using it takes a credential that this result does not show
+sqs:GetQueueUrl 1:ac182a06 an address; using it takes a credential that this result does not show
+
+context:AuthorizationRequired.authorizationUrl 3:d7d69603 a consent link that works once and only for the caller's identity
+
+sesv2:CreateDnsSetupUrl 1:27922c74 a link where the domain's owner signs in to the DNS provider to approve

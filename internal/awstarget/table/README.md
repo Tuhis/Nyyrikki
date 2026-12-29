@@ -26,10 +26,13 @@ lists.
      Does it open a file, or run another program?
    - **an operation that may return a credential**: does its result still
      work after the approval, without Nyyrikki? `operations.txt` says when
-     to refuse. If the name holds no such credential in any operation of
-     the service, it goes in `outputs.txt` instead. Read the
+     to refuse. If the name holds no such credential in any operation that
+     returns that structure, it goes in `outputs.txt` instead. Read the
      descriptions of new operations too: a credential called `id` or `url`
      isn't found.
+   - **a name in the results of other operations than reviewed**: does its
+     reason in `outputs.txt` hold for the added operations too? Then copy
+     the new set the generator prints. If not, refuse those operations.
    - **a secret-sounding name**: is the value itself secret, or does it
      only name one?
    - **an operation replaced by the CLI's own code**: refuse it, unless the
