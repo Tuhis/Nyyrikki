@@ -33,6 +33,7 @@ const fakeModel = `{
   "Empty":    {"type": "structure", "members": {}},
   "Str":      {"type": "string"},
   "Hidden":   {"type": "string", "sensitive": true},
+  "Hidden2":  {"type": "structure", "sensitive": true, "members": {"New": {"shape": "Str"}}},
   "Bool":     {"type": "boolean"},
   "Data":     {"type": "blob", "streaming": true},
   "HiddenMap":{"type": "map", "key": {"shape": "Str"}, "value": {"shape": "Hidden"}},
@@ -105,7 +106,7 @@ thing:OpenShell cli-code draws on a terminal
 AuthToken secret
 SecretArn shown # an ARN
 SecretId identifier
-thing:Script code
+thing:Script code 1:2776823f
 `
 )
 
@@ -298,7 +299,12 @@ func TestUnreviewed(t *testing.T) {
 		"stale argument":         {arguments: "thing put-thing --gone value\n", want: "reviewed, but not in this build: arguments.txt"},
 		"stale operation":        {operations: "thing:Gone allow Password because\n", want: "reviewed, but not in this build: operations.txt"},
 		"stale name":             {secrets: "GoneToken shown\n", want: "reviewed, but not in this build: secrets.txt"},
-		"code that isn't marked": {secrets: "thing:Version code\n", want: "reviewed, but not in this build: secrets.txt"},
+		"code that isn't marked": {secrets: "thing:Version code 1:00000000\n", want: "reviewed, but not in this build: secrets.txt"},
+		"code of another operation": {files: model(`"GetIn":    {"type": "structure", "members": {`, `"GetIn":    {"type": "structure", "members": {"Script": {"shape": "Hidden"}, `),
+			rows: add(row{"aws.thing", "get-thing", "script", "string", nil, false}),
+			want: "code in other operations or with other fields than reviewed, now 3:"},
+		"code with another field": {files: model(`"value": {"shape": "Hidden"}`, `"value": {"shape": "Hidden2"}`),
+			want: "code in other operations or with other fields than reviewed, now 2:"},
 		"unknown parameter":      {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Gone\n", want: "a parameter that doesn't exist"},
 		"streamed parameter":     {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Body\n", want: "sets a streamed parameter"},
 		"wide entry, other type": {rows: add(row{"aws.thing", "put-thing", "x", "blob", nil, false}), arguments: "thing * --x value ThingID\n", want: "must not change a type"},

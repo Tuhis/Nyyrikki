@@ -48,6 +48,7 @@ var (
 // generator turns a build into a table, collecting everything nobody has
 // reviewed instead of stopping at the first.
 type generator struct {
+	op       string // the operation being described
 	rev      *reviewed
 	problems map[string]bool
 }
@@ -116,6 +117,12 @@ func generate(b *build, version string, rev *reviewed) (*table.Table, []string) 
 				o.line, strings.Join(slices.Sorted(maps.Keys(o.ops)), ", "))
 		}
 	}
+	for _, n := range rev.secrets {
+		if now := opSet(n.found); len(n.found) > 0 && now != n.set {
+			g.problem("code in other operations or with other fields than reviewed, now %s: %s (%s)", now,
+				n.line, strings.Join(slices.Sorted(maps.Keys(n.found)), ", "))
+		}
+	}
 	for _, line := range rev.unused() {
 		g.problem("reviewed, but not in this build: %s", line)
 	}
@@ -123,6 +130,7 @@ func generate(b *build, version string, rev *reviewed) (*table.Table, []string) 
 }
 
 func (g *generator) command(m *model, op *operation, c command, id string) table.Command {
+	g.op = id
 	out := table.Command{Operation: id}
 	rev := g.rev.ops[id]
 	// A waiter calls the operation itself and prints nothing of its result.
@@ -300,7 +308,27 @@ func (g *generator) code(m *model, name string, r *ref) bool {
 		return false
 	}
 	rev.used = true
+	rev.found[g.op] = true
+	m.fields(r.Shape, map[string]bool{}, rev.found)
 	return true
+}
+
+// fields adds the names of the members at any depth below a shape to found.
+func (m *model) fields(name string, seen, found map[string]bool) {
+	if seen[name] {
+		return
+	}
+	seen[name] = true
+	s := m.Shapes[name]
+	for n, r := range s.Members {
+		found["."+n] = true
+		m.fields(r.Shape, seen, found)
+	}
+	for _, r := range []*ref{s.Member, s.Key, s.Value} {
+		if r != nil {
+			m.fields(r.Shape, seen, found)
+		}
+	}
 }
 
 // secret reports whether a member's whole value is secret (docs/11 D8).

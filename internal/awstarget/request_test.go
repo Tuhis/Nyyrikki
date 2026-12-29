@@ -373,6 +373,11 @@ func TestDisplay(t *testing.T) {
 		"commands, key":        {args: append(slices.Clone(ssm), "commands=ls,password="+s), want: "--parameters " + whole("commands=ls,password="+s)},
 		"commands, later key":  {args: append(slices.Clone(ssm), `commands=["a","b\"=,"], dbPassword @= `+s), want: "--parameters " + whole(`commands=["a","b\"=,"], dbPassword @= `+s)},
 		"commands, reread":     {args: append(slices.Clone(ssm), `commands=a,"b,password="`+s+`,q="`), want: "--parameters " + whole(`commands=a,"b,password="`+s+`,q="`)},
+		"commands, reread ]":   {args: append(slices.Clone(ssm), `commands=a,"b,password="]`+s+`"`), want: "--parameters " + whole(`commands=a,"b,password="]`+s+`"`)},
+		"commands, not valid":  {args: append(slices.Clone(ssm), `commands="a" password=`+s), want: "--parameters " + whole(`commands="a" password=`+s)},
+		"job arguments":        {args: []string{"emr-serverless", "start-job-run", "--application-id", "a", "--execution-role-arn", "r", "--job-driver", `{"sparkSubmit":{"entryPoint":"s3://b/x.py","entryPointArguments":["` + s + `"]}}`}, want: `'{"sparkSubmit":{"entryPoint":"s3://b/x.py","entryPointArguments":"` + textsafe.Redacted([]byte(`["`+s+`"]`)) + `"}}'`},
+		"task commands":        {args: []string{"ssm", "update-maintenance-window-task", "--window-id", "w", "--window-task-id", "t", "--task-parameters", `commands={Values=["ls -l"]}`}, want: `--task-parameters 'commands={Values=["ls -l"]}'`},
+		"SQL below, ML":        {args: []string{"cleanroomsml", "start-audience-generation-job", "--name", "n", "--configured-audience-model-arn", "a", "--seed-audience", `{"sqlParameters":{"queryString":"select 1","parameters":{"a":"` + s + `"}}}`}, want: `'{"sqlParameters":{"queryString":"select 1","parameters":"` + textsafe.Redacted([]byte(`{"a":"`+s+`"}`)) + `"}}'`},
 		"commands, JSON key":   {args: append(slices.Clone(ssm), `{"commands":["ls"],"password":["`+s+`"]}`), want: `'{"commands":["ls"],"password":"` + textsafe.Redacted([]byte(`["`+s+`"]`)) + `"}'`},
 		"commands, whole JSON": {args: []string{"ssm", "send-command", "--cli-input-json", `{"DocumentName":"d","Parameters":{"commands":["ls"]}}`}, want: `'{"DocumentName":"d","Parameters":{"commands":["ls"]}}'`},
 		"definition on stdin":  {args: []string{"stepfunctions", "update-state-machine", "--state-machine-arn", "a", "--definition", "file:///dev/stdin"}, stdin: `{"StartAt":"x"}`, want: "file:///dev/stdin", wantStdin: `{"StartAt":"x"}`},
@@ -445,6 +450,7 @@ func FuzzParse(f *testing.F) {
 		{"s3api\x00put-object\x00--bucket\x00b\x00--key\x00k\x00--metadata\x00{\"token\":\"x\"}\x00--body\x00/dev/stdin", "x"},
 		{"ec2\x00wait\x00instance-running\x00--instance-ids\x00i\x00--region\x00us-east-1", ""},
 		{"ec2\x00run-instances\x00--image-id\x00a\x00--monitoring\x00Enabled=true\x00--endpoint-u=x", ""},
+		{"ssm\x00send-command\x00--document-name\x00d\x00--parameters\x00commands=[\"a\"],b={c=[d]},e=f,\"g,h=\"]", ""},
 	} {
 		f.Add(s[0], s[1])
 	}

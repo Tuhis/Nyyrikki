@@ -70,29 +70,15 @@ func (r *Request) DisplayStdin() string {
 // and "=".
 var shorthandKey = regexp.MustCompile(`([A-Za-z0-9\-_.#/:]+)[ \t\n\r\v\f]*@?[ \t\n\r\v\f]*=`)
 
-// In a value that holds what will run, only what the CLI reads as a key
-// counts, not "password=" inside a script (docs/11 OD9). Its quoted values
-// start after one of "=[,", as in the CLI's _SINGLE_QUOTED and
-// _DOUBLE_QUOTED, and its keys at the start or after one of ",{". After
-// something else behind a quoted value, the CLI goes back to a comma that
-// can be inside it, so such a value is hidden.
-var (
-	shorthandQuoted = regexp.MustCompile(`([=\[,][ \t\n\r\v\f]*)(?:'(?:\\'|[^'])*'|"(?:\\"|[^"])*")`)
-	shorthandOwnKey = regexp.MustCompile(`(?:^|[,{])[ \t\n\r\v\f]*([A-Za-z0-9\-_.#/:]+)[ \t\n\r\v\f]*@?[ \t\n\r\v\f]*=`)
-	shorthandReread = regexp.MustCompile(`["'][ \t\n\r\v\f]*[^ \t\n\r\v\f,\]}]`)
-)
-
 // shorthandSecret reports whether a shorthand value may hold a secret. It
 // also finds keys inside quoted values, which only hides more.
 func shorthandSecret(arg *table.Arg, v string) bool {
-	keys := shorthandKey
 	if arg.Code {
-		keys, v = shorthandOwnKey, shorthandQuoted.ReplaceAllString(v, `$1"`)
-		if shorthandReread.MatchString(v) {
-			return true
-		}
+		// Only what is a key counts, not "password=" inside a script.
+		keys, ok := shorthandKeys(v)
+		return !ok || slices.ContainsFunc(keys, arg.SecretKey)
 	}
-	for _, m := range keys.FindAllStringSubmatch(v, -1) {
+	for _, m := range shorthandKey.FindAllStringSubmatch(v, -1) {
 		if arg.SecretKey(m[1]) {
 			return true
 		}
