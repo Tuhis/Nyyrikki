@@ -51,6 +51,8 @@ type ref struct {
 	Sensitive        bool   `json:"sensitive"`
 	Streaming        bool   `json:"streaming"`
 	IdempotencyToken bool   `json:"idempotencyToken"`
+	// JSONValue: a string that holds JSON.
+	JSONValue bool `json:"jsonvalue"`
 }
 
 type shape struct {

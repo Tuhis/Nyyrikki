@@ -313,6 +313,12 @@ These kinds of issue are always in scope:
   says to compare the fingerprint with what the host printed; the
   approver should be the administrator at the host, or in touch with
   them.
+- **A secret written inside the code or commands of an AWS request
+  reaches Telegram and the audit log** (docs/11 OD9, owner decision
+  2026-12-29), such as a password in the script of `ssm send-command` or
+  in EC2 user data. AWS marks those parameters as sensitive, but an
+  approver has to see what will run. Other parameters AWS marks, and
+  fields whose name sounds secret, stay hidden (docs/11 D8).
 - **On a SOPS target, Google sees Nyyrikki, not the human** (docs/10
   OD3, owner decision 2026-11-12). Cloud KMS has no impersonation, so
   every call is made by the target's service account. The human, the

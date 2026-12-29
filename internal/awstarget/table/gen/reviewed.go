@@ -19,7 +19,7 @@ type reviewed struct {
 }
 
 type argReview struct {
-	class   string   // value, secret, refuse, stdin, stdout
+	class   string   // value, fields, secret, refuse, stdin, stdout
 	members []string // the operation's parameters it sets
 	nargs   *string  // where the CLI's index has it wrong
 	wide    bool     // for every command of a service
@@ -46,9 +46,13 @@ type outputReview struct {
 }
 
 type nameReview struct {
-	class string // secret, shown, identifier
+	class string // secret, shown, identifier, code
 	line  string
 	used  bool
+	// For code: what was reviewed, and what this build has (see opSet), its
+	// operations and the fields below it.
+	set   string
+	found map[string]bool
 }
 
 func readReviewed(dir string) (*reviewed, error) {
@@ -66,7 +70,7 @@ func readReviewed(dir string) (*reviewed, error) {
 			}
 		}
 		switch a.class {
-		case "value", "secret", "refuse", "stdin", "stdout":
+		case "value", "fields", "secret", "refuse", "stdin", "stdout":
 		default:
 			return fmt.Errorf("unknown class %q", a.class)
 		}
@@ -121,18 +125,24 @@ func readReviewed(dir string) (*reviewed, error) {
 		return nil, err
 	}
 	err = readList(filepath.Join(dir, "secrets.txt"), func(line string, f []string) error {
-		if len(f) != 2 {
-			return fmt.Errorf("want: Name class, or service:Name class")
+		if len(f) != 2 && (len(f) != 3 || f[1] != "code") {
+			return fmt.Errorf("want: Name class, service:Name class, or service:Name code set")
 		}
+		n := &nameReview{class: f[1], line: line, found: map[string]bool{}}
 		switch f[1] {
 		case "secret", "shown", "identifier":
+		case "code":
+			if len(f) != 3 || !strings.Contains(f[0], ":") || !opSetSyntax.MatchString(f[2]) {
+				return fmt.Errorf("want: service:Name code number:hash")
+			}
+			n.set = f[2]
 		default:
 			return fmt.Errorf("unknown class %q", f[1])
 		}
 		if r.secrets[f[0]] != nil {
 			return fmt.Errorf("a second entry for %s", f[0])
 		}
-		r.secrets[f[0]] = &nameReview{class: f[1], line: line}
+		r.secrets[f[0]] = n
 		return nil
 	})
 	return r, err

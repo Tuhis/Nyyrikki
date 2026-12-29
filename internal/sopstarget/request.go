@@ -831,9 +831,7 @@ func (r *Request) Digest(target, _ string) [32]byte {
 func (r *Request) redactedArgv() []string {
 	out := slices.Clone(r.argv)
 	if r.op == opSet {
-		v := []byte(out[len(out)-1])
-		sum := sha256.Sum256(v)
-		out[len(out)-1] = fmt.Sprintf("‹redacted: %d bytes, sha256:%s›", len(v), hex.EncodeToString(sum[:])[:12])
+		out[len(out)-1] = textsafe.Redacted([]byte(out[len(out)-1]))
 	}
 	return out
 }

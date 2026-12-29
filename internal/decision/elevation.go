@@ -139,12 +139,21 @@ func (p *Point) Elevate(ctx context.Context, r ElevateRequest) (*Elevation, erro
 			sopsTargets = append(sopsTargets, approval.SOPSTarget{Target: t.Name, Keys: append([]string(nil), t.SOPS.GCPKMS.Keys...)})
 		}
 	}
+	// docs/11 §5.3: a window on an AWS target is one on every allowed
+	// command, as the human's role.
+	var awsTargets []approval.AWSTarget
+	for _, name := range targets {
+		if t, _ := p.cfg.TargetByName(name); t.AWS != nil {
+			awsTargets = append(awsTargets, approval.AWSTarget{Target: t.Name, Account: t.AWS.AccountID, Role: config.AWSRoleName(t.AWS.HumanRoles[h.ID])})
+		}
+	}
 	expires := p.now().Add(p.cfg.Approval.Timeout.D())
 	prompt := approval.ElevationPrompt{
 		ID: id, ApproverID: h.TelegramUserID, Targets: targets, Groups: groups, Duration: dur,
 		RunAs:  approval.Identity{User: h.Kubernetes.User, Groups: h.Kubernetes.Groups},
 		SSH:    hosts,
 		SOPS:   sopsTargets,
+		AWS:    awsTargets,
 		Agent:  approval.Agent{ClientName: pr.ClientID, KeyShort: p.audit.AgentHash(pr.AgentKey), SignedInAt: pr.SignedInAt},
 		Reason: r.Reason, ExpiresAt: expires,
 	}
