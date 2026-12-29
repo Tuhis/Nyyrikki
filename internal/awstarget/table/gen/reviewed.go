@@ -13,6 +13,7 @@ import (
 type reviewed struct {
 	args    map[string]*argReview  // "service command --arg"; "*" for service or command
 	ops     map[string]*opReview   // "service:Operation"
+	outputs map[string]*nameReview // "service:Name"
 	secrets map[string]*nameReview // "Name", or "service:Name" for one service
 }
 
@@ -32,13 +33,13 @@ type opReview struct {
 }
 
 type nameReview struct {
-	class string // secret, shown, identifier
+	class string // secret, shown, identifier; empty for an output
 	line  string
 	used  bool
 }
 
 func readReviewed(dir string) (*reviewed, error) {
-	r := &reviewed{args: map[string]*argReview{}, ops: map[string]*opReview{}, secrets: map[string]*nameReview{}}
+	r := &reviewed{args: map[string]*argReview{}, ops: map[string]*opReview{}, outputs: map[string]*nameReview{}, secrets: map[string]*nameReview{}}
 	err := readList(filepath.Join(dir, "arguments.txt"), func(line string, f []string) error {
 		if len(f) < 4 || !strings.HasPrefix(f[2], "--") {
 			return fmt.Errorf("want: service command --argument class [member…] [nargs=N]")
@@ -86,6 +87,19 @@ func readReviewed(dir string) (*reviewed, error) {
 			return fmt.Errorf("a second entry for %s", f[0])
 		}
 		r.ops[f[0]] = &opReview{class: f[1], line: line}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = readList(filepath.Join(dir, "outputs.txt"), func(line string, f []string) error {
+		if len(f) < 2 || strings.Count(f[0], ":") != 1 {
+			return fmt.Errorf("want: service:Name reason")
+		}
+		if r.outputs[f[0]] != nil {
+			return fmt.Errorf("a second entry for %s", f[0])
+		}
+		r.outputs[f[0]] = &nameReview{line: line}
 		return nil
 	})
 	if err != nil {
@@ -161,9 +175,11 @@ func (r *reviewed) unused() []string {
 			out = append(out, o.line)
 		}
 	}
-	for _, n := range r.secrets {
-		if !n.used {
-			out = append(out, n.line)
+	for _, names := range []map[string]*nameReview{r.outputs, r.secrets} {
+		for _, n := range names {
+			if !n.used {
+				out = append(out, n.line)
+			}
 		}
 	}
 	return out

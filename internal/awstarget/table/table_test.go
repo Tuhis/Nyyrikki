@@ -56,10 +56,23 @@ func TestEmbedded(t *testing.T) {
 		{"sts", "assume-role"}:       RefusedCredentials,
 		{"iam", "create-access-key"}: RefusedCredentials,
 		{"mwaa", "create-cli-token"}: RefusedCredentials,
-		{"ssm", "start-session"}:     RefusedCLICode,
-		{"ecs", "execute-command"}:   RefusedCLICode,
-		{"emr", "describe-cluster"}:  RefusedCLICode,
-		{"s3api", "get-object"}:      "",
+		// Names the first search missed: a password, a secret, and a
+		// "value" in a structure called streamKey.
+		{"gamelift", "get-instance-access"}:                    RefusedCredentials,
+		{"emr", "get-cluster-session-credentials"}:             RefusedCredentials,
+		{"mediapackage", "rotate-ingest-endpoint-credentials"}: RefusedCredentials,
+		{"mediapackage", "describe-channel"}:                   RefusedCredentials,
+		{"ivs", "create-stream-key"}:                           RefusedCredentials,
+		{"cognito-idp", "describe-user-pool-client"}:           RefusedCredentials,
+		{"ec2", "describe-vpn-connections"}:                    RefusedCredentials,
+		{"sagemaker", "create-presigned-domain-url"}:           RefusedCredentials,
+		// The account's own data (docs/11 §6).
+		{"secretsmanager", "get-secret-value"}: "",
+		{"rds", "describe-db-instances"}:       "",
+		{"ssm", "start-session"}:               RefusedCLICode,
+		{"ecs", "execute-command"}:             RefusedCLICode,
+		{"emr", "describe-cluster"}:            RefusedCLICode,
+		{"s3api", "get-object"}:                "",
 	} {
 		c, ok := tab.Services[id[0]][id[1]]
 		if !ok || c.Refused != want {

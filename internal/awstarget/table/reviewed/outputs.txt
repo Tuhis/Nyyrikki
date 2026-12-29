@@ -1,0 +1,182 @@
+# Names in results that the search for credentials finds, but that don't make
+# their operation one to refuse (docs/11 D7).
+#
+#   service:Name reason
+#
+# Name is a member of a result, "Member.part" for a part of a structure, or an
+# operation that makes an address. An entry holds for every operation of the
+# service. An operation with a name that isn't here needs an entry in
+# operations.txt, which also says what is refused.
+
+accessanalyzer:secretPolicy the name of a setting, an address, a public key or another word that only sounds like a credential
+amplifyuibuilder:tokenReference the name of a setting, an address, a public key or another word that only sounds like a credential
+apigateway:authorizerCredentials the name of a setting, an address, a public key or another word that only sounds like a credential
+apigateway:credentials the name of a setting, an address, a public key or another word that only sounds like a credential
+appflow:authCodeUrls the name of a setting, an address, a public key or another word that only sounds like a credential
+appflow:tokenUrlCustomProperties the name of a setting, an address, a public key or another word that only sounds like a credential
+appflow:tokenUrls the name of a setting, an address, a public key or another word that only sounds like a credential
+appintegrations:CredentialProviderIdentifier the name of a setting, an address, a public key or another word that only sounds like a credential
+artifact:termToken the name of a setting, an address, a public key or another word that only sounds like a credential
+backup-external:SigningCertificateDownloadUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock-agentcore-control:actorTokenScopes the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock-agentcore-control:credentialPrefix the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock-agentcore-control:tokenEndpointAuthMethods the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock:offerToken the name of a setting, an address, a public key or another word that only sounds like a credential
+cloudsearch:JapaneseTokenizationDictionary the name of a setting, an address, a public key or another word that only sounds like a credential
+codedeploy:tokenNameList the name of a setting, an address, a public key or another word that only sounds like a credential
+cognito-idp:PreTokenGeneration the name of a setting, an address, a public key or another word that only sounds like a credential
+context:signInUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+credentialbroker-control:actorTokenScopes the name of a setting, an address, a public key or another word that only sounds like a credential
+credentialbroker-control:credentialProvider the name of a setting, an address, a public key or another word that only sounds like a credential
+devops-agent:webIdentityTokenAudiences the name of a setting, an address, a public key or another word that only sounds like a credential
+devops-guru:LogAnomalyToken the name of a setting, an address, a public key or another word that only sounds like a credential
+ec2:PublicSigningKeyUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+ecr:upstreamRegistryUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+ecs:credentialSpecs the name of a setting, an address, a public key or another word that only sounds like a credential
+glue:TokenUrlParametersMap the name of a setting, an address, a public key or another word that only sounds like a credential
+guardduty:CredentialCompromise the name of a setting, an address, a public key or another word that only sounds like a credential
+iam:ServiceCredentialAlias the name of a setting, an address, a public key or another word that only sounds like a credential
+imagebuilder:httpTokens the name of a setting, an address, a public key or another word that only sounds like a credential
+iot:tokenSigningPublicKeys the name of a setting, an address, a public key or another word that only sounds like a credential
+ivs-realtime:publicKeyMaterial the name of a setting, an address, a public key or another word that only sounds like a credential
+kms:KeyMaterialDescription the name of a setting, an address, a public key or another word that only sounds like a credential
+license-manager:TokenProperties the name of a setting, an address, a public key or another word that only sounds like a credential
+lightsail:passwordField the name of a setting, an address, a public key or another word that only sounds like a credential
+logs:tokenString the name of a setting, an address, a public key or another word that only sounds like a credential
+mediatailor:SecretStringKey the name of a setting, an address, a public key or another word that only sounds like a credential
+omics:upstreamRegistryUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+qbusiness:secretsRole the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:ExternalLoginFederationProviderUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:LoginPageUrl the name of a setting, an address, a public key or another word that only sounds like a credential
+sagemaker:UiTemplateS3Uri the name of a setting, an address, a public key or another word that only sounds like a credential
+secretsmanager:ExternalSecretRotationMetadata.Key the name of a setting, an address, a public key or another word that only sounds like a credential
+secretsmanager:ExternalSecretRotationMetadata.Value the name of a setting, an address, a public key or another word that only sounds like a credential
+secretsmanager:SecretVersionsToStages the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:ApiKeySource the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:CredentialProvider the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:HttpTokens the name of a setting, an address, a public key or another word that only sounds like a credential
+transfer:OrderedUserSecretVersionStages the name of a setting, an address, a public key or another word that only sounds like a credential
+wafv2:TokenDomains the name of a setting, an address, a public key or another word that only sounds like a credential
+wickr:tokenEndpointAuthMethodsSupported the name of a setting, an address, a public key or another word that only sounds like a credential
+workspaces:ForgotPasswordLink the name of a setting, an address, a public key or another word that only sounds like a credential
+
+apprunner:RuntimeEnvironmentSecrets points to a secret kept elsewhere
+batch:credentialsParameter points to a secret kept elsewhere
+codebuild:credential points to a secret kept elsewhere
+ec2:SqlServerCredentials points to a secret kept elsewhere
+ecs:credentialsParameter points to a secret kept elsewhere
+fsx:DomainJoinServiceAccountSecret points to a secret kept elsewhere
+kafka:SecretArnList points to a secret kept elsewhere
+kendra:Credentials points to a secret kept elsewhere
+mediaconvert:CertificateSecret points to a secret kept elsewhere
+mediapackage-vod:CdnIdentifierSecret points to a secret kept elsewhere
+mediapackage:CdnIdentifierSecret points to a secret kept elsewhere
+securityhub:CredentialsParameter points to a secret kept elsewhere
+
+ec2:PasswordData masked, encrypted, or wrapped with another key
+fsx:FsxAdminPassword masked, encrypted, or wrapped with another key
+kms:PrivateKeyCiphertextBlob masked, encrypted, or wrapped with another key
+kms:SharedSecretCiphertextBlob masked, encrypted, or wrapped with another key
+payment-cryptography-data:WrappedKeyMaterial masked, encrypted, or wrapped with another key
+
+appconfigdata:InitialConfigurationToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+appconfigdata:NextPollConfigurationToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudcontrol:HooksRequestToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudcontrol:RequestToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudformation:RegistrationToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudformation:RegistrationTokenList a handle for one job, request, purchase or revision; using it takes AWS credentials
+codepipeline:token a handle for one job, request, purchase or revision; using it takes AWS credentials
+config:ResultToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+ec2:PurchaseToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+entityresolution:token a handle for one job, request, purchase or revision; using it takes AWS credentials
+inspector:previewToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+kendra:FeedbackToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+kinesisanalyticsv2:ConditionalToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+kms:GrantToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+kms:ImportToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+lakeformation:WorkUnitToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+lambda:CheckpointToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+license-manager:LicenseConsumptionToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+neptunedata:token a handle for one job, request, purchase or revision; using it takes AWS credentials
+payment-cryptography:ExportToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+payment-cryptography:ImportToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:nextChunkToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:nextMessageToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+sagemaker:CallbackToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+securityhub:DeploymentRequestToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:CopyProductToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:PortfolioShareToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+stepfunctions:taskToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+swf:taskToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+xray:RetrievalToken a handle for one job, request, purchase or revision; using it takes AWS credentials
+
+chime-sdk-identity:DeviceToken the address of a device or a proof of ownership, meant to be published or sent to
+chime-sdk-identity:VoipDeviceToken the address of a device or a proof of ownership, meant to be published or sent to
+continuum:token the address of a device or a proof of ownership, meant to be published or sent to
+ec2:TokenValue the address of a device or a proof of ownership, meant to be published or sent to
+pinpoint-email:Tokens the address of a device or a proof of ownership, meant to be published or sent to
+pinpoint:UpdatedToken the address of a device or a proof of ownership, meant to be published or sent to
+securityagent:token the address of a device or a proof of ownership, meant to be published or sent to
+ses:DkimTokens the address of a device or a proof of ownership, meant to be published or sent to
+ses:VerificationToken the address of a device or a proof of ownership, meant to be published or sent to
+sesv2:DkimTokens the address of a device or a proof of ownership, meant to be published or sent to
+sesv2:Tokens the address of a device or a proof of ownership, meant to be published or sent to
+
+artifact:documentPresignedUrl a link to one file, good for minutes or hours: data
+bedrock-agent-runtime:presignedUrl a link to one file, good for minutes or hours: data
+cognito-idp:PreSignedUrl a link to one file, good for minutes or hours: data
+connect:PromptPresignedUrl a link to one file, good for minutes or hours: data
+gamelift:PreSignedLogUrl a link to one file, good for minutes or hours: data
+gamelift:PreSignedUrl a link to one file, good for minutes or hours: data
+greengrassv2:preSignedUrl a link to one file, good for minutes or hours: data
+groundstation:presignedLogUrl a link to one file, good for minutes or hours: data
+mailmanager:PreSignedUrl a link to one file, good for minutes or hours: data
+qapps:CreatePresignedUrl a link to one file, good for minutes or hours: data
+qapps:presignedUrl a link to one file, good for minutes or hours: data
+qbusiness:presignedUrl a link to one file, good for minutes or hours: data
+sagemaker:CreateHubContentPresignedUrls a link to one file, good for minutes or hours: data
+security-ir:attachmentPresignedUrl a link to one file, good for minutes or hours: data
+taxsettings:presignedS3Url a link to one file, good for minutes or hours: data
+
+amplify:basicAuthCredentials the account's own secret, kept in a resource's settings: data
+appstream:AccountPassword the account's own secret, kept in a resource's settings: data
+cloudhsmv2:PreCoPassword the account's own secret, kept in a resource's settings: data
+codepipeline:SecretToken the account's own secret, kept in a resource's settings: data
+datasync:Password the account's own secret, kept in a resource's settings: data
+dms:AsmPassword the account's own secret, kept in a resource's settings: data
+dms:AuthPassword the account's own secret, kept in a resource's settings: data
+dms:Password the account's own secret, kept in a resource's settings: data
+dms:SaslPassword the account's own secret, kept in a resource's settings: data
+dms:SslClientKeyPassword the account's own secret, kept in a resource's settings: data
+docdb:MasterUserPassword the account's own secret, kept in a resource's settings: data
+ds:SharedSecret the account's own secret, kept in a resource's settings: data
+ec2:ClientSecret the account's own secret, kept in a resource's settings: data
+elbv2:ClientSecret the account's own secret, kept in a resource's settings: data
+firehose:HECToken the account's own secret, kept in a resource's settings: data
+grafana:grafanaToken the account's own secret, kept in a resource's settings: data
+invoicing:ProcurementPortalSharedSecret the account's own secret, kept in a resource's settings: data
+iot:token the account's own secret, kept in a resource's settings: data
+lexv2-models:associatedTranscriptsPassword the account's own secret, kept in a resource's settings: data
+lexv2-models:botLocaleExportPassword the account's own secret, kept in a resource's settings: data
+lightsail:masterUserPassword the account's own secret, kept in a resource's settings: data
+medialive:Token the account's own secret, kept in a resource's settings: data
+neptune:MasterUserPassword the account's own secret, kept in a resource's settings: data
+pinpoint:Credential the account's own secret, kept in a resource's settings: data
+quicksight:Password the account's own secret, kept in a resource's settings: data
+rds:MasterUserPassword the account's own secret, kept in a resource's settings: data
+redshift:MasterUserPassword the account's own secret, kept in a resource's settings: data
+storagegateway:SecretToAuthenticateInitiator the account's own secret, kept in a resource's settings: data
+storagegateway:SecretToAuthenticateTarget the account's own secret, kept in a resource's settings: data
+wickr:clientSecret the account's own secret, kept in a resource's settings: data
+wickr:secret the account's own secret, kept in a resource's settings: data
+
+securityhub:Credential a finding's copy of a resource's settings: data
+securityhub:CustomerGatewayConfiguration a finding's copy of a resource's settings: data
+securityhub:MasterUserPassword a finding's copy of a resource's settings: data
+securityhub:PreSharedKey a finding's copy of a resource's settings: data
+
+kms:PrivateKeyPlaintext what a secret store or a key service is asked for: data
+kms:SharedSecret what a secret store or a key service is asked for: data
+secretsmanager:RandomPassword what a secret store or a key service is asked for: data
+secretsmanager:SecretBinary what a secret store or a key service is asked for: data
+secretsmanager:SecretString what a secret store or a key service is asked for: data

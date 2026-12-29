@@ -25,7 +25,9 @@ lists.
      [CLI's source](https://github.com/aws/aws-cli) at the version's tag.
      Does it open a file, or run another program?
    - **an operation that may return a credential**: does its result still
-     work after the approval, without Nyyrikki?
+     work after the approval, without Nyyrikki? `operations.txt` says when
+     to refuse. If the name holds no such credential in any operation of
+     the service, it goes in `outputs.txt` instead.
    - **a secret-sounding name**: is the value itself secret, or does it
      only name one?
    - **an operation replaced by the CLI's own code**: refuse it, unless the

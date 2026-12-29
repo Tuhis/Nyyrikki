@@ -2,16 +2,21 @@
 #
 #   service:Operation class [reason]
 #
-# class  credentials  refused: the result holds a credential that works on
-#                     its own, and would outlive the approval
+# class  credentials  refused: making or showing a credential is what the
+#                     operation is for, or AWS made the credential and the
+#                     result shows it; it would outlive the approval
 #        cli-code     refused: the CLI runs its own code under this name
-#        allow        reviewed: found by the search, but holds no credential
+#        allow        reviewed: the search finds a name, but this operation
+#                     shows no such credential
 #
 # The generator searches every result for the names a credential goes by, and
-# fails on an operation it finds that isn't here. The search is by name, so
-# operations it can't find are listed too when someone knows of one.
-# Secrets kept as data, such as in Secrets Manager, aren't listed: reading
-# them is the accepted risk of docs/11 §6.
+# fails on an operation it finds that isn't here and whose names aren't all in
+# outputs.txt. The search is by name, so operations it can't find are listed
+# too when someone knows of one. When in doubt, refuse.
+#
+# Secrets kept as data aren't refused: the account's own ones in a resource's
+# settings, and what Secrets Manager or KMS returns. Reading them is the
+# accepted risk of docs/11 §6.
 
 account-access-runtime:GetRoleCredentials credentials
 acm:ExportCertificate credentials
@@ -20,32 +25,73 @@ amplifyuibuilder:ExchangeCodeForToken credentials
 amplifyuibuilder:RefreshToken credentials
 appmonetization:CreateBillingPortalSession credentials
 appmonetization:CreateSubscriptionCheckoutSession credentials
+appstream:CreateAppBlockBuilderStreamingURL credentials
+appstream:CreateImageBuilderStreamingURL credentials
+appstream:CreateStreamingURL credentials
 athena:CreatePresignedNotebookUrl credentials
 athena:GetSessionEndpoint credentials
+backup-external:CreateAppliance credentials
+backup-external:GetActivationCredentials credentials
 bedrock-agentcore:GetResourceApiKey credentials
 bedrock-agentcore:GetResourceOauth2Token credentials
 bedrock-agentcore:GetResourcePaymentToken credentials
 bedrock-agentcore:GetWorkloadAccessToken credentials
 bedrock-agentcore:GetWorkloadAccessTokenForJWT credentials
 bedrock-agentcore:GetWorkloadAccessTokenForUserId credentials
+bedrock-agentcore:ProcessPayment credentials
+bedrock:StartTrustedAccessProgramAccountApplication credentials
+bedrock:StartTrustedAccessProgramOrganizationApplication credentials
+bedrock:StartTrustedAccessProgramProjectApplication credentials
+chime-sdk-meetings:BatchCreateAttendee credentials
+chime-sdk-meetings:CreateAttendee credentials
+chime-sdk-meetings:CreateMeetingWithAttendees credentials
+chime-sdk-meetings:GetAttendee credentials
+chime-sdk-meetings:ListAttendees credentials
+chime-sdk-meetings:UpdateAttendeeCapabilities credentials
+chime:CreateBot credentials
+chime:GetBot credentials
+chime:ListBots credentials
+chime:RegenerateSecurityToken credentials
+chime:UpdateBot credentials
+cloudextensions:CreateProfile credentials
+cloudextensions:CreateProfileEntry credentials
+cloudextensions:UpdateProfile credentials
+cloudextensions:UpdateProfileEntry credentials
 cloudwatchomni:GetSpaceCredentialsForOrganization credentials
 cloudwatchomni:GetSpaceDataAccess credentials
+coda-access:IssueGrantContext credentials
 codeartifact:GetAuthorizationToken credentials
+codebuild:CreateWebhook credentials
+codebuild:StartSandboxConnection credentials
+codebuild:UpdateWebhook credentials
 codecatalyst:CreateAccessToken credentials
+codecatalyst:StartDevEnvironmentSession credentials
 codepipeline:GetJobDetails credentials
 codepipeline:GetThirdPartyJobDetails credentials
 codepipeline:PollForJobs credentials
 cognito-identity:GetCredentialsForIdentity credentials
 cognito-identity:GetOpenIdToken credentials
 cognito-identity:GetOpenIdTokenForDeveloperIdentity credentials
+cognito-idp:AddUserPoolClientSecret credentials
 cognito-idp:AdminInitiateAuth credentials
 cognito-idp:AdminRespondToAuthChallenge credentials
+cognito-idp:AssociateSoftwareToken credentials
+cognito-idp:CreateUserPoolClient credentials
+cognito-idp:DescribeUserPoolClient credentials
 cognito-idp:GetClientToken credentials
+cognito-idp:GetDerivedToken credentials
 cognito-idp:GetTokensFromRefreshToken credentials
 cognito-idp:InitiateAuth credentials
 cognito-idp:RespondToAuthChallenge credentials
+cognito-idp:UpdateUserPoolClient credentials
+connect:CreateAuthCode credentials
+connect:CreateParticipant credentials
 connect:GetFederationToken credentials
+connect:StartAssistantContact credentials
+connect:StartChatContact credentials
+connect:StartWebRTCContact credentials
 connecthealth:GetPatientInsightsJob credentials
+connectparticipant:CreateParticipantConnection credentials
 credentialbroker:GetApiKey credentials
 credentialbroker:GetOAuthToken credentials
 credentialbroker:StartOAuthSession credentials
@@ -58,6 +104,7 @@ dataexchange:UpdateAsset credentials
 datazone:CreateConnection credentials
 datazone:GetConnection credentials
 datazone:GetEnvironmentCredentials credentials
+datazone:GetIamPortalLoginUrl credentials
 datazone:ListConnections credentials
 datazone:UpdateConnection credentials
 deadline:AssumeFleetRoleForRead credentials
@@ -68,16 +115,39 @@ deadline:AssumeQueueRoleForWorker credentials
 devops-agent:AssociateService credentials
 devops-agent:UpdateAssociation credentials
 ec2:CreateKeyPair credentials
+ec2:CreateVpnConnection credentials
+ec2:DescribeVpnConnections credentials
+ec2:GetVpnConnectionDeviceSampleConfiguration credentials
+ec2:ModifyVpnConnection credentials
+ec2:ModifyVpnConnectionOptions credentials
+ec2:ModifyVpnTunnelCertificate credentials
+ec2:ModifyVpnTunnelOptions credentials
 ecr-public:GetAuthorizationToken credentials
 ecr:GetAuthorizationToken credentials
+efs:CreateMountSession credentials
 eks-auth:AssumeRoleForPodIdentity credentials
+eks:CreateEksAnywhereSubscription credentials
+eks:DeleteEksAnywhereSubscription credentials
+eks:DescribeEksAnywhereSubscription credentials
+eks:ListEksAnywhereSubscriptions credentials
+eks:UpdateEksAnywhereSubscription credentials
 emr-containers:GetManagedEndpointSessionCredentials credentials
 emr-serverless:GetSessionEndpoint credentials
+emr:GetClusterSessionCredentials credentials
+emr:GetOnClusterAppUIPresignedURL credentials
+emr:GetPersistentAppUIPresignedURL credentials
 emr:GetSessionEndpoint credentials
+evs:GetDepotUrl credentials
 gamelift:CreateBuild credentials
 gamelift:GetComputeAccess credentials
 gamelift:GetComputeAuthToken credentials
+gamelift:GetInstanceAccess credentials
+gamelift:GetPlayerConnectionDetails credentials
 gamelift:RequestUploadCredentials credentials
+gameliftstreams:CreateStreamSessionAdminShell credentials
+gameliftstreams:CreateStreamUrl credentials
+gameliftstreams:GetStreamUrl credentials
+gameliftstreams:ListStreamUrls credentials
 glue:BatchGetJobs credentials
 glue:GetJob credentials
 glue:GetJobs credentials
@@ -94,14 +164,34 @@ iot:CreateKeysAndCertificate credentials
 iot:CreateProvisioningClaim credentials
 iotsecuretunneling:OpenTunnel credentials
 iotsecuretunneling:RotateTunnelAccessToken credentials
+iotwireless:GetWirelessDevice credentials
+ivs-realtime:CreateIngestConfiguration credentials
 ivs-realtime:CreateParticipantToken credentials
+ivs-realtime:CreateStage credentials
+ivs-realtime:GetIngestConfiguration credentials
+ivs-realtime:UpdateIngestConfiguration credentials
+ivs:BatchGetChannel credentials
+ivs:BatchGetStreamKey credentials
+ivs:CreateChannel credentials
+ivs:CreateStreamKey credentials
+ivs:GetChannel credentials
+ivs:GetStreamKey credentials
+ivs:GetStreamSession credentials
+ivs:UpdateChannel credentials
 ivschat:CreateChatToken credentials
+kinesis-video-archived-media:GetDASHStreamingSessionURL credentials
+kinesis-video-archived-media:GetHLSStreamingSessionURL credentials
 kinesis-video-signaling:GetIceServerConfig credentials
+kinesisanalyticsv2:CreateApplicationPresignedUrl credentials
 lakeformation:AssumeDecoratedRoleWithSAML credentials
 lakeformation:GetTemporaryDataLocationCredentials credentials
 lakeformation:GetTemporaryGlueFunctionCredentials credentials
 lakeformation:GetTemporaryGluePartitionCredentials credentials
 lakeformation:GetTemporaryGlueTableCredentials credentials
+lambda-microvms:CreateMicrovmAuthToken credentials
+lambda-microvms:CreateMicrovmShellAuthToken credentials
+license-manager:CheckoutBorrowLicense credentials
+license-manager:CheckoutLicense credentials
 license-manager:CreateToken credentials
 license-manager:GetAccessToken credentials
 lightsail:CreateBucketAccessKey credentials
@@ -111,19 +201,53 @@ lightsail:DownloadDefaultKeyPair credentials
 lightsail:GetBucketAccessKeys credentials
 lightsail:GetInstanceAccessDetails credentials
 lightsail:GetRelationalDatabaseMasterUserPassword credentials
+m2:GetSignedBluinsightsUrl credentials
+managedblockchain:CreateAccessor credentials
+managedblockchain:GetAccessor credentials
+marketplace-agreement:GetAgreementEntitlements credentials
+marketplace-reporting:GetBuyerDashboard credentials
+mediapackage:ConfigureLogs credentials
+mediapackage:CreateChannel credentials
+mediapackage:DescribeChannel credentials
+mediapackage:ListChannels credentials
+mediapackage:RotateChannelCredentials credentials
+mediapackage:RotateIngestEndpointCredentials credentials
+mediapackage:UpdateChannel credentials
+mwaa-serverless:CreateAirflowUiUrl credentials
 mwaa:CreateCliToken credentials
 mwaa:CreateWebLoginToken credentials
+pca-connector-scep:CreateChallenge credentials
+pca-connector-scep:GetChallengePassword credentials
+pcs:RegisterComputeNodeGroupInstance credentials
+quicksight:GenerateEmbedUrlForAnonymousUser credentials
+quicksight:GenerateEmbedUrlForRegisteredUser credentials
+quicksight:GenerateEmbedUrlForRegisteredUserWithIdentity credentials
+quicksight:GetDashboardEmbedUrl credentials
+quicksight:GetSessionEmbedUrl credentials
 redshift-serverless:GetCredentials credentials
+redshift-serverless:GetIdentityCenterAuthToken credentials
 redshift:GetClusterCredentials credentials
 redshift:GetClusterCredentialsWithIAM credentials
 redshift:GetIdentityCenterAuthToken credentials
+route53domains:RetrieveDomainAuthCode credentials
+route53domains:TransferDomainToAnotherAwsAccount credentials
 s3:CreateSession credentials
 s3control:GetDataAccess credentials
+s3files:CreateMountSession credentials
+sagemaker:CreatePartnerAppPresignedUrl credentials
+sagemaker:CreatePresignedDomainUrl credentials
+sagemaker:CreatePresignedMlflowAppUrl credentials
+sagemaker:CreatePresignedMlflowTrackingServerUrl credentials
+sagemaker:CreatePresignedNotebookInstanceUrl credentials
+sagemaker:StartSession credentials
+securityagent:UpdateIntegration credentials
 signin:CreateBearerToken credentials
 signin:CreateOAuth2Token credentials
 signin:CreateOAuth2TokenWithIAM credentials
 signin:CreateOAuth2TokenWithTokenExchange credentials
+socialmessaging:AssociateWhatsAppBusinessAccount credentials
 ssm:GetAccessToken credentials
+ssm:ResumeSession credentials
 sso-oidc:CreateToken credentials
 sso-oidc:CreateTokenWithIAM credentials
 sso-oidc:RegisterClient credentials
@@ -137,7 +261,9 @@ sts:GetFederationToken credentials
 sts:GetScopedCredentials credentials
 sts:GetSessionToken credentials
 sts:GetWebIdentityToken credentials
+sts:IssueWorkloadIdentityContext credentials
 wickr:GetOidcInfo credentials
+workmail:AssumeImpersonationRole credentials
 
 ecs:ExecuteCommand cli-code starts the session-manager-plugin
 emr:AddInstanceGroups cli-code
@@ -154,6 +280,12 @@ appmesh:DescribeVirtualGateway allow privateKey is a file path in the mesh's pro
 appmesh:DescribeVirtualNode allow privateKey is a file path in the mesh's proxy
 appmesh:UpdateVirtualGateway allow privateKey is a file path in the mesh's proxy
 appmesh:UpdateVirtualNode allow privateKey is a file path in the mesh's proxy
+cloudextensions:GetProfile allow the secret key is masked
+cloudextensions:GetProfileEntry allow the secret key is masked
+codebuild:BatchGetProjects allow the project's own webhook secret; it signs in nowhere
+codebuild:CreateProject allow the project's own webhook secret; it signs in nowhere
+codebuild:UpdateProject allow the project's own webhook secret; it signs in nowhere
+cognito-idp:ListUserPoolClientSecrets allow the service never fills in ClientSecretValue here
 cognito-sync:ListRecords allow SyncSessionToken continues a sync; it signs nothing in
 iot:CreateTopicRuleDestination allow secretKey names a key inside a secret
 iot:GetTopicRuleDestination allow secretKey names a key inside a secret

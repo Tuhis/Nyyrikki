@@ -169,12 +169,12 @@ func fakeFiles() map[string]string {
 }
 
 // writeLists writes a table package's own files.
-func writeLists(t *testing.T, dir, arguments, operations, secrets string) {
+func writeLists(t *testing.T, dir, arguments, operations, outputs, secrets string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "reviewed"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for n, c := range map[string]string{"arguments": arguments, "operations": operations, "secrets": secrets} {
+	for n, c := range map[string]string{"arguments": arguments, "operations": operations, "outputs": outputs, "secrets": secrets} {
 		if err := os.WriteFile(filepath.Join(dir, "reviewed", n+".txt"), []byte(c), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -186,7 +186,7 @@ func fakeGenerate(t *testing.T, rows []row, files map[string]string, arguments, 
 	dir := t.TempDir()
 	name := filepath.Join(dir, "cli.zip")
 	writeBuild(t, name, rows, files)
-	writeLists(t, dir, arguments, operations, secrets)
+	writeLists(t, dir, arguments, operations, "", secrets)
 	b, err := readBuild(name)
 	if err != nil {
 		t.Fatal(err)
@@ -307,6 +307,75 @@ func TestUnreviewed(t *testing.T) {
 	}
 }
 
+// The search for credentials in results is broad, and only a reviewed name or
+// operation passes it.
+func TestCredentialSearch(t *testing.T) {
+	const old = `"Body": {"shape": "Data"}}},
+  "Creds"`
+	find := func(members, shapes, operations, outputs string) []string {
+		t.Helper()
+		files := fakeFiles()
+		k := "thing/2020-01-01/service-2.json"
+		if !strings.Contains(files[k], old) {
+			t.Fatal("the model has no GetOut to change")
+		}
+		files[k] = strings.Replace(files[k], old, `"Body": {"shape": "Data"}, `+members+`}}, `+shapes+`
+  "Creds"`, 1)
+		dir := t.TempDir()
+		name := filepath.Join(dir, "cli.zip")
+		writeBuild(t, name, fakeRows(), files)
+		writeLists(t, dir, fakeArguments, fakeOperations+operations, outputs, fakeSecrets)
+		b, err := readBuild(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rev, err := readReviewed(filepath.Join(dir, "reviewed"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, problems := generate(b, "2.0.1", rev)
+		return problems
+	}
+	const part = `"Part": {"type": "structure", "members": {"value": {"shape": "Str"}, "arn": {"shape": "Str"}}},
+  "Parts2": {"type": "list", "member": {"shape": "Part"}}, "Strs": {"type": "list", "member": {"shape": "Str"}},`
+	for _, c := range []struct{ members, want string }{
+		{`"Password": {"shape": "Str"}`, "Password"},
+		{`"Secret": {"shape": "Str"}`, "Secret"},
+		{`"ServiceCredentials": {"shape": "HiddenMap"}`, "ServiceCredentials"},
+		{`"BackupTokens": {"shape": "Strs"}`, "BackupTokens"},
+		{`"streamKey": {"shape": "Part"}`, "streamKey.value"},
+		{`"streamKeys": {"shape": "Parts2"}`, "streamKeys.value"},
+		{`"PresignedURL": {"shape": "Str"}`, "PresignedURL"},
+		{`"NextToken": {"shape": "Str"}, "SecretArn": {"shape": "Str"}, "HasPassword": {"shape": "Bool"}, "Plain": {"shape": "Part"}`, ""},
+		{`"RequestToken": {"shape": "Str", "idempotencyToken": true}`, ""},
+	} {
+		problems := find(c.members, part, "", "")
+		if c.want == "" {
+			if len(problems) > 0 {
+				t.Errorf("%s: %q", c.members, problems)
+			}
+			continue
+		}
+		if want := "operation that may return a credential: thing:GetThing (" + c.want + ")"; !slices.Equal(problems, []string{want}) {
+			t.Errorf("%s: %q, want %q", c.members, problems, want)
+		}
+	}
+
+	const two = `"Password": {"shape": "Str"}, "Secret": {"shape": "Str"}`
+	if p := find(two, "", "", "thing:Password because\nthing:Secret because\n"); len(p) > 0 {
+		t.Errorf("both names reviewed: %q", p)
+	}
+	if p := find(two, "", "thing:GetThing allow because\n", ""); len(p) > 0 {
+		t.Errorf("operation reviewed: %q", p)
+	}
+	if p := find(two, "", "", "thing:Password because\n"); len(p) != 1 || !strings.HasSuffix(p[0], "(Secret)") {
+		t.Errorf("one name reviewed: %q", p)
+	}
+	if p := find(two, "", "thing:GetThing allow because\n", "thing:Password because\n"); len(p) != 1 || !strings.Contains(p[0], "not in this build: outputs.txt") {
+		t.Errorf("an entry nothing uses: %q", p)
+	}
+}
+
 func TestReviewedArguments(t *testing.T) {
 	rows := append(fakeRows(),
 		row{"aws.thing", "put-thing", "in", "string", nil, false}, row{"aws.thing", "put-thing", "no", "string", nil, false},
@@ -333,7 +402,7 @@ thing put-thing --copy value Code
 }
 
 func TestReviewedSyntax(t *testing.T) {
-	for _, c := range [][3]string{
+	for _, c := range [][4]string{
 		{"thing put-thing --x\n", "", ""},
 		{"thing put-thing x value\n", "", ""},
 		{"thing put-thing --x maybe\n", "", ""},
@@ -346,9 +415,12 @@ func TestReviewedSyntax(t *testing.T) {
 		{"", "", "Token\n"},
 		{"", "", "Token maybe\n"},
 		{"", "", "Token shown\nToken secret\n"},
+		{"", "", "", "Token because\n"},
+		{"", "", "", "thing:Token\n"},
+		{"", "", "", "thing:Token because\nthing:Token really\n"},
 	} {
 		dir := t.TempDir()
-		writeLists(t, dir, c[0], c[1], c[2])
+		writeLists(t, dir, c[0], c[1], c[3], c[2])
 		if _, err := readReviewed(filepath.Join(dir, "reviewed")); err == nil {
 			t.Errorf("accepted %q", c)
 		}
@@ -397,7 +469,7 @@ func TestRun(t *testing.T) {
 	site, dir := t.TempDir(), t.TempDir()
 	zipFile := filepath.Join(site, zipName("2.0.1", "x86_64"))
 	writeBuild(t, zipFile, fakeRows(), fakeFiles())
-	writeLists(t, dir, fakeArguments, fakeOperations, fakeSecrets)
+	writeLists(t, dir, fakeArguments, fakeOperations, "", fakeSecrets)
 	sum, err := hashFile(zipFile)
 	if err != nil {
 		t.Fatal(err)
@@ -428,7 +500,7 @@ func TestRun(t *testing.T) {
 	}
 
 	// A decision changes, and the table doesn't.
-	writeLists(t, dir, fakeArguments, strings.Replace(fakeOperations, "credentials", "allow no it doesn't", 1),
+	writeLists(t, dir, fakeArguments, strings.Replace(fakeOperations, "credentials", "allow no it doesn't", 1), "",
 		strings.Replace(fakeSecrets, "AuthToken secret", "AuthToken shown", 1))
 	err = run(true)
 	if err == nil || !strings.Contains(err.Error(), "the table doesn't match AWS CLI 2.0.1") {
@@ -441,13 +513,13 @@ func TestRun(t *testing.T) {
 	}
 
 	// Something unreviewed.
-	writeLists(t, dir, fakeArguments, fakeOperations, "SecretArn shown\nSecretId identifier\n")
+	writeLists(t, dir, fakeArguments, fakeOperations, "", "SecretArn shown\nSecretId identifier\n")
 	if err := run(false); err == nil || !strings.Contains(out.String(), "secret-sounding name: AuthToken") {
 		t.Errorf("%v: %s", err, out.String())
 	}
 
 	// Another file than the pinned one, in the cache and then on the site.
-	writeLists(t, dir, fakeArguments, fakeOperations, fakeSecrets)
+	writeLists(t, dir, fakeArguments, fakeOperations, "", fakeSecrets)
 	cached := filepath.Join(tl.cache, filepath.Base(zipFile))
 	if err := os.WriteFile(cached, []byte("tampered"), 0o600); err != nil {
 		t.Fatal(err)

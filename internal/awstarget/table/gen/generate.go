@@ -20,13 +20,23 @@ var notModelled = map[string]bool{"s3": true}
 // left out of the table: docs/11 D5 refuses them for every command.
 var leftOut = map[string]bool{"cli-input-yaml": true, "generate-cli-skeleton": true}
 
-// credentialOutput matches the output members that hold a credential
-// (docs/11 D7), compared in lower case: M14's names and the ones it missed.
-var credentialOutput = regexp.MustCompile(`^(` + strings.Join([]string{
-	`secret(access)?key`, `servicepassword`, `dbpassword`, `accesskeysecret`,
-	`.*(access|session|auth|authorization|bearer|refresh|identity|cli|web)token`, `idtoken`,
-	`.*privatekey(pem|base64)?`, `keymaterial`, `apikey`, `.*stringseed`,
-}, "|") + `)$`)
+// The search for operations that return a credential (docs/11 D7). It goes by
+// name, so it is broad: a name that holds none is on the reviewed list
+// outputs.txt.
+var (
+	// credentialOutput matches an output member that may hold one.
+	credentialOutput = regexp.MustCompile(`(?i)password|secret|token|credential|privatekey|apikey|passphrase|presharedkey|streamkey|authcode|stringseed|keymaterial|contextassertion|gatewayconfiguration$|sampleconfiguration$`)
+	// notCredentialOutput matches the endings that make it something else: a
+	// pointer to a secret, a setting, or a paging or revision token.
+	notCredentialOutput = regexp.MustCompile(`(?i)(arns?|ids?|names?|version|status|type|endpoint|url|jsonkey|xpath|param|header|expression|` +
+		`(next|pagination|page|client|clientrequest|change|idempotency|update|lock|continuation|creation|forward|backward|sequence|version)token)$`)
+	// credentialPart matches the member that holds the secret itself, in a
+	// structure with a matching name, such as streamKey's "value".
+	credentialPart = regexp.MustCompile(`(?i)^(value|key|secret|literal)$`)
+	// credentialURL matches the operations and the output members for an
+	// address that lets in whoever opens it.
+	credentialURL = regexp.MustCompile(`(?i)(signed|login|signin|stream|embed|authorized|ui).*ur[li]s?$`)
+)
 
 // generator turns a build into a table, collecting everything nobody has
 // reviewed instead of stopping at the first.
@@ -107,7 +117,7 @@ func (g *generator) command(m *model, op *operation, c command, id string) table
 		}
 	}
 	if !c.waiter && rev == nil {
-		if names := m.credentials(op); len(names) > 0 {
+		if names := g.credentials(m, op, id); len(names) > 0 {
 			g.problem("operation that may return a credential: %s (%s)", id, strings.Join(names, ", "))
 		}
 	}
@@ -355,14 +365,27 @@ func (m *model) hasBody(output string) bool {
 	return false
 }
 
-// credentials returns the operation's output members, at any depth, whose
-// names are a credential's.
-func (m *model) credentials(op *operation) []string {
+// credentials returns what in an operation's result may be a credential, by
+// name, at any depth, and isn't on the reviewed list.
+func (g *generator) credentials(m *model, op *operation, id string) []string {
 	if op.Output == nil {
 		return nil
 	}
 	found, seen := map[string]bool{}, map[string]bool{}
+	add := func(name string) {
+		if rev := g.rev.outputs[m.dir+":"+name]; rev != nil {
+			rev.used = true
+			return
+		}
+		found[name] = true
+	}
+	if _, name, _ := strings.Cut(id, ":"); credentialURL.MatchString(name) {
+		add(name)
+	}
 	var walk func(string)
+	named := func(n string) bool {
+		return credentialURL.MatchString(n) || credentialOutput.MatchString(n) && !notCredentialOutput.MatchString(n)
+	}
 	walk = func(name string) {
 		if seen[name] {
 			return
@@ -370,11 +393,26 @@ func (m *model) credentials(op *operation) []string {
 		seen[name] = true
 		s := m.Shapes[name]
 		for n, r := range s.Members {
-			t := m.Shapes[r.Shape]
-			if (t.Type == "string" || t.Type == "blob") && len(t.Enum) == 0 && credentialOutput.MatchString(strings.ToLower(n)) {
-				found[n] = true
-			}
 			walk(r.Shape)
+			if r.IdempotencyToken || !named(n) {
+				continue
+			}
+			t := m.Shapes[r.Shape]
+			for t.Type == "list" {
+				t = m.Shapes[t.Member.Shape]
+			}
+			switch t.Type {
+			case "string", "blob", "map":
+				if len(t.Enum) == 0 {
+					add(n)
+				}
+			case "structure":
+				for p := range t.Members {
+					if credentialPart.MatchString(p) {
+						add(n + "." + p)
+					}
+				}
+			}
 		}
 		for _, r := range []*ref{s.Member, s.Key, s.Value} {
 			if r != nil {
