@@ -46,6 +46,7 @@ Telegram, MCP clients, Go libraries) are kept in `docs/measured.md` and
 | R12 | [SSH onboarding and upkeep](#r12--ssh-onboarding-and-upkeep) | 🔧 [docs/08](docs/08-ssh-onboarding.md) approved 2026-10-31 (#40); SE1–SE6 implemented: SE1 2026-10-31 (#42: CA keys through `internal/sshca`, `nyyrikkid ssh-ca`, the CA Secret mounted whole, the install hook and rotation CronJobs), SE2 2026-10-31 (#43: defaults, groups, global host CAs, `nyyrikki ssh`), SE3 2026-11-01 (#45: the signed trust bundle), SE4 2026-11-01 (#46: host verification by `host-ca`, the host check before approval), SE5 2026-11-01 (#47: enrollment tokens and endpoints, the host certificate, the check after enrollment), SE6 2026-11-01 (the setup script's trust pull, enrollment and `--status`, Alpine, the setup docs' three paths, NOTES.txt, e2e of enrollment and a rotation reaching a host by its pull); open: G14 (a real host enrolled and rotated, manual by the owner) |
 | R13 | [Public release readiness](#r13--public-release-readiness) | 🔧 implemented 2026-11-02, [docs/09](docs/09-public-release.md) (OD1 2026-11-01): PB1 (#51), PB2 (#52), PB3 (#54), PB4 (#53, #57), PB5 (#56) and PB6 (#51) merged; open: PB7, the repository settings after the visibility flip (owner), and the manual checks G4 (verify the next release's signatures) and G6 (the quickstart with a real bot) |
 | R14 | [SOPS target](#r14--sops-target) | 🔧 implemented 2026-11-13, [docs/10](docs/10-sops-target.md) approved (#74): SO1–SO5, unit and in-process tests against a fake Cloud KMS and token service, and against the `sops` program pinned at the library's version (files it encrypts are decrypted, files Nyyrikki returns are read back by it); G9 and M12 checked by hand on the owner's cluster on 2026-11-14 and 2026-11-15 (release 0.6.0, Workload Identity Federation, the real Cloud KMS: encrypt and decrypt approved on a real phone, the service account and the reason in Google's log); open: G9's denied request against the real Cloud KMS. Not in the first version |
+| R15 | [AWS target](#r15--aws-target) | 📝 designing 2026-12-29: [docs/11](docs/11-aws-target.md) drafted, OD1–OD7 taken; open: the owner's approval of the doc and the measurements against a real AWS account (M15, M17). Not in the first version |
 
 ## Milestones to the first version
 
@@ -447,3 +448,18 @@ file and the KMS key. Cloud KMS can't act as a human, so every call
 carries a request reason that names the run and the human. Not in
 scope: other SOPS key types, Google Cloud in general, and unmodified
 `sops` on the agent's machine.
+
+## R15 — AWS target
+
+**Proposed 2026-12-29 (owner request)** ([docs/11](docs/11-aws-target.md)).
+
+**Why**: an agent that has to change something in AWS needs an AWS
+credential, which works for everything its permissions cover, for as
+long as it lives, with nothing approved.
+
+**Scope**: individual `aws` commands, through the same `run` and
+`elevate` operations as the other targets. Nyyrikki runs the official
+AWS CLI itself, with a short-lived session of the human's own role; the
+credential never reaches the agent. The approver sees the exact command,
+the account, the region and the role. Not in scope: handing credentials
+to the agent, Terraform and SDKs, local files and interactive commands.
