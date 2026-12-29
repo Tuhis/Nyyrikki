@@ -524,10 +524,10 @@ func (r *Request) Digest(target, role string) [32]byte {
 	return sum
 }
 
-// Audit is the audited form: the argv, redacted, and stdin's size and
-// hash (docs/11 D8, docs/03 D6).
+// Audit is the audited form: the argv, redacted, the region, and
+// stdin's size and hash (docs/11 D8, docs/03 D6).
 func (r *Request) Audit() audit.Request {
-	a := audit.Request{Argv: r.redactedArgv()}
+	a := audit.Request{Argv: r.redactedArgv(), Region: r.region}
 	if len(r.stdin) > 0 {
 		sum := sha256.Sum256(r.stdin)
 		a.StdinBytes, a.StdinSHA256 = len(r.stdin), hex.EncodeToString(sum[:])

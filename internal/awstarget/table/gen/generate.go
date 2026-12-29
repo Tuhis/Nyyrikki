@@ -53,15 +53,19 @@ type generator struct {
 }
 
 // keys are the names below an argument that sound secret or are.
-type keys struct{ secret, shown map[string]bool }
+type keys struct {
+	secret, shown map[string]bool
+	code          bool // one of them holds what will run
+}
 
-func newKeys() keys { return keys{secret: map[string]bool{}, shown: map[string]bool{}} }
+func newKeys() *keys { return &keys{secret: map[string]bool{}, shown: map[string]bool{}} }
 
 // put stores them in a. A name that is both is secret.
 func (k keys) put(a *table.Arg) {
 	for n := range k.secret {
 		delete(k.shown, n)
 	}
+	a.Code = k.code
 	a.SecretKeys = slices.Sorted(maps.Keys(k.secret))
 	a.ShownKeys = slices.Sorted(maps.Keys(k.shown))
 }
@@ -195,7 +199,9 @@ func (g *generator) arg(m *model, op *operation, c command, a indexArg, members 
 			if r.Streaming || s.Streaming {
 				out.Path = table.PathIn
 			}
+			out.Fields = r.JSONValue
 			below := newKeys()
+			below.code = g.code(m, name, r)
 			if out.Secret = g.secret(m, name, r); !out.Secret {
 				g.below(m, r.Shape, map[string]bool{}, below)
 			}
@@ -253,6 +259,7 @@ func (g *generator) arg(m *model, op *operation, c command, a indexArg, members 
 			g.problem("a whole service's entry must not change a type: %s %s --%s", c.service, c.name, a.name)
 		}
 		from = append(from, n)
+		below.code = below.code || g.code(m, n, r)
 		if g.secret(m, n, r) {
 			out.Secret = true
 		} else {
@@ -285,8 +292,22 @@ func (m *model) isSwitch(s *shape) bool {
 	return s.Type == "structure" && len(s.Members) == 1 && v != nil && m.Shapes[v.Shape].Type == "boolean"
 }
 
+// code reports whether a member the models mark as sensitive holds what will
+// run, which is shown (docs/11 OD9).
+func (g *generator) code(m *model, name string, r *ref) bool {
+	rev := g.rev.secret(m.dir, name)
+	if rev == nil || rev.class != "code" || !r.Sensitive && !m.marked(r.Shape, map[string]bool{}) {
+		return false
+	}
+	rev.used = true
+	return true
+}
+
 // secret reports whether a member's whole value is secret (docs/11 D8).
 func (g *generator) secret(m *model, name string, r *ref) bool {
+	if g.code(m, name, r) {
+		return false
+	}
 	marked := r.Sensitive || m.marked(r.Shape, map[string]bool{})
 	if !table.Sounds.MatchString(name) {
 		return marked
@@ -313,7 +334,7 @@ func (g *generator) secret(m *model, name string, r *ref) bool {
 
 // below collects the keys at any depth below a shape, except below a secret
 // one.
-func (g *generator) below(m *model, name string, seen map[string]bool, found keys) {
+func (g *generator) below(m *model, name string, seen map[string]bool, found *keys) {
 	if seen[name] {
 		return
 	}
@@ -324,6 +345,7 @@ func (g *generator) below(m *model, name string, seen map[string]bool, found key
 			found.secret[n] = true
 			continue
 		}
+		found.code = found.code || g.code(m, n, r)
 		if table.Sounds.MatchString(n) {
 			found.shown[n] = true
 		}

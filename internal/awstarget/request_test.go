@@ -62,7 +62,7 @@ func TestAccepts(t *testing.T) {
 			if r.Type() != codes.TypeAWS || r.Interactive() {
 				t.Fatal("type")
 			}
-			if a := r.Audit(); len(a.Argv) != len(c.args) || a.StdinBytes != len(c.stdin) {
+			if a := r.Audit(); a.Region != r.Region() || len(a.Argv) != len(c.args) || a.StdinBytes != len(c.stdin) {
 				t.Fatalf("audit %+v", a)
 			}
 		})
@@ -328,6 +328,7 @@ func TestDisplay(t *testing.T) {
 	m := textsafe.Redacted([]byte(s))
 	whole := func(v string) string { return "'" + textsafe.Redacted([]byte(v)) + "'" }
 	lambda := []string{"lambda", "update-function-configuration", "--function-name", "f", "--environment"}
+	ssm := []string{"ssm", "send-command", "--document-name", "AWS-RunShellScript", "--parameters"}
 	for name, c := range map[string]struct {
 		args      []string
 		stdin     string
@@ -356,13 +357,27 @@ func TestDisplay(t *testing.T) {
 		"no key":              {args: []string{"ec2", "modify-instance-attribute", "--instance-id", "i", "--user-data", s}, want: "--user-data " + whole(s)},
 		"base64 like a key":   {args: []string{"ec2", "modify-instance-attribute", "--instance-id", "i", "--user-data", "aHVudGVyMg="}, want: "--user-data " + whole("aHVudGVyMg=")},
 		// Strings the CLI's own code reads fields from.
-		"fields, inline":       {args: []string{"datapipeline", "activate-pipeline", "--pipeline-id", "p", "--parameter-values", "*myRDSPassword=" + s, "a=b"}, want: "--parameter-values " + whole("*myRDSPassword="+s) + " a=b"},
-		"fields, odd key":      {args: []string{"datapipeline", "activate-pipeline", "--pipeline-id", "p", "--parameter-values", "password é=" + s}, want: "--parameter-values " + whole("password é="+s)},
-		"fields, JSON":         {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", `{"objects":[{"id":"db","*password":"` + s + `"}]}`}, want: `'{"objects":[{"id":"db","*password":"` + m + `"}]}'`},
-		"fields, stdin":        {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", "file:///dev/stdin"}, stdin: `{"objects":[{"id":"db","*password":"` + s + `"}]}`, want: "file:///dev/stdin", wantStdin: `{"objects":[{"id":"db","*password":"` + m + `"}]}`},
-		"fields, tags":         {args: []string{"emr", "add-tags", "--resource-id", "j", "--tags", "a=b", "token=" + s}, want: "--tags a=b " + whole("token="+s)},
-		"plain shorthand":      {args: []string{"ec2", "create-tags", "--resources", "i", "--tags", "Key=team,Value=a"}, want: "--tags Key=team,Value=a"},
-		"one of several":       {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--metadata", "a=b"}, want: "--metadata a=b"},
+		"fields, inline":   {args: []string{"datapipeline", "activate-pipeline", "--pipeline-id", "p", "--parameter-values", "*myRDSPassword=" + s, "a=b"}, want: "--parameter-values " + whole("*myRDSPassword="+s) + " a=b"},
+		"fields, odd key":  {args: []string{"datapipeline", "activate-pipeline", "--pipeline-id", "p", "--parameter-values", "password é=" + s}, want: "--parameter-values " + whole("password é="+s)},
+		"fields, JSON":     {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", `{"objects":[{"id":"db","*password":"` + s + `"}]}`}, want: `'{"objects":[{"id":"db","*password":"` + m + `"}]}'`},
+		"fields, stdin":    {args: []string{"datapipeline", "put-pipeline-definition", "--pipeline-id", "p", "--pipeline-definition", "file:///dev/stdin"}, stdin: `{"objects":[{"id":"db","*password":"` + s + `"}]}`, want: "file:///dev/stdin", wantStdin: `{"objects":[{"id":"db","*password":"` + m + `"}]}`},
+		"fields, tags":     {args: []string{"emr", "add-tags", "--resource-id", "j", "--tags", "a=b", "token=" + s}, want: "--tags a=b " + whole("token="+s)},
+		"JSON in a string": {args: []string{"iot-data", "publish", "--topic", "t", "--user-properties", `[{"password":"` + s + `"}]`}, want: `'[{"password":"` + m + `"}]'`},
+		"empty stdin":      {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--body", "/dev/stdin"}, want: "--body /dev/stdin", wantStdin: "‹empty›"},
+		"plain shorthand":  {args: []string{"ec2", "create-tags", "--resources", "i", "--tags", "Key=team,Value=a"}, want: "--tags Key=team,Value=a"},
+		"one of several":   {args: []string{"s3api", "put-object", "--bucket", "b", "--key", "k", "--metadata", "a=b"}, want: "--metadata a=b"},
+		// What will run is shown (docs/11 OD9), even with a password in it.
+		"commands":             {args: append(slices.Clone(ssm), `commands=["mysql --password=x -e 'a=b,token=c'"]`), want: `--parameters 'commands=["mysql --password=x -e '\''a=b,token=c'\''"]'`},
+		"commands, bare":       {args: append(slices.Clone(ssm), "commands=mysql --password=x"), want: "--parameters 'commands=mysql --password=x'"},
+		"commands, JSON":       {args: append(slices.Clone(ssm), `{"commands":["mysql --password=x"]}`), want: `--parameters '{"commands":["mysql --password=x"]}'`},
+		"commands, key":        {args: append(slices.Clone(ssm), "commands=ls,password="+s), want: "--parameters " + whole("commands=ls,password="+s)},
+		"commands, later key":  {args: append(slices.Clone(ssm), `commands=["a","b\"=,"], dbPassword @= `+s), want: "--parameters " + whole(`commands=["a","b\"=,"], dbPassword @= `+s)},
+		"commands, reread":     {args: append(slices.Clone(ssm), `commands=a,"b,password="`+s+`,q="`), want: "--parameters " + whole(`commands=a,"b,password="`+s+`,q="`)},
+		"commands, JSON key":   {args: append(slices.Clone(ssm), `{"commands":["ls"],"password":["`+s+`"]}`), want: `'{"commands":["ls"],"password":"` + textsafe.Redacted([]byte(`["`+s+`"]`)) + `"}'`},
+		"commands, whole JSON": {args: []string{"ssm", "send-command", "--cli-input-json", `{"DocumentName":"d","Parameters":{"commands":["ls"]}}`}, want: `'{"DocumentName":"d","Parameters":{"commands":["ls"]}}'`},
+		"definition on stdin":  {args: []string{"stepfunctions", "update-state-machine", "--state-machine-arn", "a", "--definition", "file:///dev/stdin"}, stdin: `{"StartAt":"x"}`, want: "file:///dev/stdin", wantStdin: `{"StartAt":"x"}`},
+		"input stays hidden":   {args: []string{"stepfunctions", "start-execution", "--state-machine-arn", "a", "--input", s}, want: "--input '" + m + "'"},
+		"SQL below":            {args: []string{"cleanrooms", "start-protected-query", "--type", "SQL", "--membership-identifier", "m", "--sql-parameters", `{"queryString":"select 1","parameters":{"a":"` + s + `"}}`}, want: `'{"queryString":"select 1","parameters":"` + textsafe.Redacted([]byte(`{"a":"`+s+`"}`)) + `"}'`},
 		"path and secret flag": {args: []string{"lambda", "invoke", "--function-name", "f", "--payload", s, "/dev/stdout"}, want: "--payload '" + m + "' /dev/stdout"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -418,6 +433,10 @@ func TestRedactJSON(t *testing.T) {
 // has only flags it knows by their full names, each once, and no path but
 // the allowed ones.
 func FuzzParse(f *testing.F) {
+	// Before the first input, so that it isn't timed as part of it.
+	if _, err := table.Load(); err != nil {
+		f.Fatal(err)
+	}
 	for _, s := range [][2]string{
 		{"sqs\x00send-message\x00--queue-url\x00q\x00--message-body=-1", ""},
 		{"s3api\x00get-object\x00--bucket\x00b\x00--key\x00k\x00/dev/stdout", ""},

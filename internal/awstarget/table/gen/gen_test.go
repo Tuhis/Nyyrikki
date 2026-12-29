@@ -39,10 +39,11 @@ const fakeModel = `{
   "Nested":   {"type": "structure", "members": {
      "Self": {"shape": "Nested"}, "Plain": {"shape": "Str"}, "Env": {"shape": "HiddenMap"},
      "AuthToken": {"shape": "Str"}, "SecretArn": {"shape": "Str"}, "UseToken": {"shape": "Bool"}}},
+  "Job":      {"type": "structure", "members": {"Script": {"shape": "HiddenMap"}, "Input": {"shape": "Hidden"}}},
   "Nesteds":  {"type": "list", "member": {"shape": "Nested"}},
   "PutIn":    {"type": "structure", "members": {
-     "ThingID": {"shape": "Str"}, "Version": {"shape": "Str"}, "Force": {"shape": "Bool"},
-     "Body": {"shape": "Data"}, "Code": {"shape": "Hidden"}, "Parts": {"shape": "Nesteds"},
+     "ThingID": {"shape": "Str"}, "Version": {"shape": "Str"}, "Doc": {"shape": "Str", "jsonvalue": true}, "Force": {"shape": "Bool"},
+     "Body": {"shape": "Data"}, "Code": {"shape": "Hidden"}, "Script": {"shape": "HiddenMap"}, "Job": {"shape": "Job"}, "Parts": {"shape": "Nesteds"},
      "ClientToken": {"shape": "Str", "idempotencyToken": true}, "SecretId": {"shape": "Hidden"}}},
   "GetIn":    {"type": "structure", "members": {"ThingID": {"shape": "Str"}}},
   "GetOut":   {"type": "structure", "payload": "Body", "members": {"Body": {"shape": "Data"}}},
@@ -73,8 +74,10 @@ func fakeRows() []row {
 	id := row{arg: "thing-id", typ: "string", required: true}
 	rows := generated("aws.thing", "put-thing", id,
 		row{arg: "thing-version", typ: "string"}, // renamed from Version
+		row{arg: "doc", typ: "string"},
 		row{arg: "force", typ: "boolean"}, row{arg: "no-force", typ: "boolean"},
 		row{arg: "body", typ: "blob"}, row{arg: "code", typ: "string"},
+		row{arg: "script", typ: "map"}, row{arg: "job", typ: "structure"},
 		row{arg: "parts", typ: "list", nargs: "*"},
 		row{arg: "client-token", typ: "string"}, row{arg: "secret-id", typ: "string"})
 	rows = append(rows, row{"aws.thing", "get-thing", "thing-id", "string", nil, true},
@@ -102,6 +105,7 @@ thing:OpenShell cli-code draws on a terminal
 AuthToken secret
 SecretArn shown # an ARN
 SecretId identifier
+thing:Script code
 `
 )
 
@@ -228,6 +232,9 @@ func TestGenerate(t *testing.T) {
 	if args["body"].Path != table.PathIn || args["force"].NArgs != "0" || args["parts"].NArgs != "*" || !args["thing-id"].Required {
 		t.Errorf("put-thing: %+v", args)
 	}
+	if !args["doc"].Fields || args["thing-version"].Fields {
+		t.Errorf("put-thing fields: %+v", args)
+	}
 	if !args["code"].Secret || args["secret-id"].Secret || args["client-token"].Secret || args["thing-version"].Secret {
 		t.Errorf("put-thing secrets: %+v", args)
 	}
@@ -235,8 +242,18 @@ func TestGenerate(t *testing.T) {
 		!slices.Equal(a.ShownKeys, []string{"SecretArn", "UseToken"}) {
 		t.Errorf("parts: %+v", a)
 	}
-	if a := args["cli-input-json"]; !slices.Equal(a.SecretKeys, []string{"AuthToken", "Code", "Env"}) || !slices.Contains(a.ShownKeys, "SecretId") {
+	if a := args["cli-input-json"]; !slices.Equal(a.SecretKeys, []string{"AuthToken", "Code", "Env", "Input"}) || !slices.Contains(a.ShownKeys, "SecretId") {
 		t.Errorf("cli-input-json: %+v", a)
+	}
+	// What will run is shown, though marked; what is next to it isn't.
+	if a := args["script"]; a.Secret || !a.Code || a.SecretKeys != nil {
+		t.Errorf("script: %+v", a)
+	}
+	if a := args["job"]; a.Secret || !a.Code || !slices.Equal(a.SecretKeys, []string{"Input"}) {
+		t.Errorf("job: %+v", a)
+	}
+	if args["parts"].Code || args["code"].Code {
+		t.Errorf("put-thing code: %+v", args)
 	}
 	if _, ok := args["cli-input-yaml"]; ok {
 		t.Error("cli-input-yaml is in the table")
@@ -281,6 +298,7 @@ func TestUnreviewed(t *testing.T) {
 		"stale argument":         {arguments: "thing put-thing --gone value\n", want: "reviewed, but not in this build: arguments.txt"},
 		"stale operation":        {operations: "thing:Gone allow Password because\n", want: "reviewed, but not in this build: operations.txt"},
 		"stale name":             {secrets: "GoneToken shown\n", want: "reviewed, but not in this build: secrets.txt"},
+		"code that isn't marked": {secrets: "thing:Version code\n", want: "reviewed, but not in this build: secrets.txt"},
 		"unknown parameter":      {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Gone\n", want: "a parameter that doesn't exist"},
 		"streamed parameter":     {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Body\n", want: "sets a streamed parameter"},
 		"wide entry, other type": {rows: add(row{"aws.thing", "put-thing", "x", "blob", nil, false}), arguments: "thing * --x value ThingID\n", want: "must not change a type"},

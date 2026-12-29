@@ -73,9 +73,12 @@ type Arg struct {
 	Path Path `json:"f,omitempty"`
 	// Refused arguments exist, but must not be given.
 	Refused bool `json:"x,omitempty"`
-	// Fields marks a string that the CLI's own code reads fields from, as
-	// JSON or key=value.
+	// Fields marks a string with fields of its own: the models say it holds
+	// JSON, or the CLI's own code reads JSON or key=value from it.
 	Fields bool `json:"d,omitempty"`
+	// Code marks a value that holds what will run, itself or in a field.
+	// That is shown even where the models mark it (docs/11 OD9).
+	Code bool `json:"e,omitempty"`
 	// Secret values are never shown.
 	Secret bool `json:"s,omitempty"`
 	// SecretKeys are the keys, at any depth of the value, whose values are

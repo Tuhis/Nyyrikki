@@ -38,6 +38,9 @@ lists.
      only name one?
    - **an operation replaced by the CLI's own code**: refuse it, unless the
      code does no more than the operation.
+   - **a new parameter the models mark as sensitive**: the generator
+     doesn't ask, and it is hidden. If it holds the code or commands that
+     will run, `secrets.txt` can show it with the class `code`.
    When in doubt, refuse or hide.
 3. Look for new code under old names, which the generator can't always see:
    in `awscli/customizations`, a new handler for `building-command-table`

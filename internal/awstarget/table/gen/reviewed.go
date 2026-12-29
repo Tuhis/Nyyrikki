@@ -46,7 +46,7 @@ type outputReview struct {
 }
 
 type nameReview struct {
-	class string // secret, shown, identifier
+	class string // secret, shown, identifier, code
 	line  string
 	used  bool
 }
@@ -126,6 +126,10 @@ func readReviewed(dir string) (*reviewed, error) {
 		}
 		switch f[1] {
 		case "secret", "shown", "identifier":
+		case "code":
+			if !strings.Contains(f[0], ":") {
+				return fmt.Errorf("code is reviewed for one service at a time")
+			}
 		default:
 			return fmt.Errorf("unknown class %q", f[1])
 		}
