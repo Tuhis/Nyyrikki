@@ -101,11 +101,16 @@ gate() {
                      | kubeconform -strict -summary -kubernetes-version 1.35.0
                    NYYRIKKI_CHART_TESTS=1 go test -count=1 ./deploy/... ;;
       pinning)     scripts/check-pinning.sh ;;
+      aws-table)   # The table of AWS CLI commands is what the pinned build and the
+                   # reviewed lists make, and nothing in the build is unreviewed
+                   # (docs/11 D12, G10). Downloads the build (80 MB) unless the
+                   # user's cache has it; its hash is checked either way.
+                   go run ./internal/awstarget/table/gen -check ;;
       *) echo "unknown gate $name" >&2; exit 2 ;;
     esac )
 }
 
 if [ $# -gt 0 ]; then gate "$@"; exit; fi
-for g in fmt vet staticcheck tidy test coverage vuln licenses secrets chart pinning; do
+for g in fmt vet staticcheck tidy test coverage vuln licenses secrets chart pinning aws-table; do
   echo "== $g"; gate "$g"
 done

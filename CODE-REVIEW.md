@@ -193,6 +193,7 @@ v8.30.1, kubeconform v0.8.0.
 | secrets | `gitleaks dir . --redact --config .gitleaks.toml` (it also matches elevation handles and stream tickets) |
 | chart | `helm lint`, `helm template … \| kubeconform -strict -kubernetes-version 1.35.0`, and the chart's template tests |
 | pinning | every action pinned to a SHA, every workflow defaulting to `contents: read` |
+| AWS table | `go run ./internal/awstarget/table/gen -check`: the table of AWS CLI commands is what the pinned build and the reviewed lists make, and nothing in the build is unreviewed (docs/11 D12, G10). Downloads the build (80 MB) once, then uses the user's cache |
 
 `coverage-floor.txt` holds one whole percent: the measured total, rounded
 down, less one point. The point is margin for statements whose coverage
