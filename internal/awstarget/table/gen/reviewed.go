@@ -1,0 +1,170 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// reviewed is what people decided about the parts of a build that its models
+// don't settle. Every entry must be used, so that the lists don't keep
+// decisions about things that are gone.
+type reviewed struct {
+	args    map[string]*argReview  // "service command --arg"; "*" for service or command
+	ops     map[string]*opReview   // "service:Operation"
+	secrets map[string]*nameReview // "Name", or "service:Name" for one service
+}
+
+type argReview struct {
+	class   string   // value, secret, refuse, stdin, stdout
+	members []string // the operation's parameters it sets
+	nargs   *string  // where the CLI's index has it wrong
+	wide    bool     // for every command of a service
+	line    string
+	used    bool
+}
+
+type opReview struct {
+	class string // credentials, cli-code, allow
+	line  string
+	used  bool
+}
+
+type nameReview struct {
+	class string // secret, shown, identifier
+	line  string
+	used  bool
+}
+
+func readReviewed(dir string) (*reviewed, error) {
+	r := &reviewed{args: map[string]*argReview{}, ops: map[string]*opReview{}, secrets: map[string]*nameReview{}}
+	err := readList(filepath.Join(dir, "arguments.txt"), func(line string, f []string) error {
+		if len(f) < 4 || !strings.HasPrefix(f[2], "--") {
+			return fmt.Errorf("want: service command --argument class [member…] [nargs=N]")
+		}
+		a := &argReview{class: f[3], wide: f[0] != "*" && f[1] == "*", line: line}
+		for _, x := range f[4:] {
+			if n, ok := strings.CutPrefix(x, "nargs="); ok {
+				a.nargs = &n
+			} else {
+				a.members = append(a.members, x)
+			}
+		}
+		switch a.class {
+		case "value", "secret", "refuse", "stdin", "stdout":
+		default:
+			return fmt.Errorf("unknown class %q", a.class)
+		}
+		if a.wide && len(a.members) == 0 {
+			return fmt.Errorf("a whole service's entry must name the member it renames")
+		}
+		k := strings.Join(f[:3], " ")
+		if r.args[k] != nil {
+			return fmt.Errorf("a second entry for %s", k)
+		}
+		r.args[k] = a
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = readList(filepath.Join(dir, "operations.txt"), func(line string, f []string) error {
+		if len(f) < 2 || strings.Count(f[0], ":") != 1 {
+			return fmt.Errorf("want: service:Operation class [reason]")
+		}
+		switch f[1] {
+		case "credentials", "cli-code":
+		case "allow":
+			if len(f) < 3 {
+				return fmt.Errorf("allow needs a reason")
+			}
+		default:
+			return fmt.Errorf("unknown class %q", f[1])
+		}
+		if r.ops[f[0]] != nil {
+			return fmt.Errorf("a second entry for %s", f[0])
+		}
+		r.ops[f[0]] = &opReview{class: f[1], line: line}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = readList(filepath.Join(dir, "secrets.txt"), func(line string, f []string) error {
+		if len(f) != 2 {
+			return fmt.Errorf("want: Name class, or service:Name class")
+		}
+		switch f[1] {
+		case "secret", "shown", "identifier":
+		default:
+			return fmt.Errorf("unknown class %q", f[1])
+		}
+		if r.secrets[f[0]] != nil {
+			return fmt.Errorf("a second entry for %s", f[0])
+		}
+		r.secrets[f[0]] = &nameReview{class: f[1], line: line}
+		return nil
+	})
+	return r, err
+}
+
+// readList calls f for each line of name that isn't empty or a comment.
+func readList(name string, f func(line string, fields []string) error) error {
+	b, err := os.ReadFile(name) //nolint:gosec // the caller's own list
+	if err != nil {
+		return err
+	}
+	for i, line := range strings.Split(string(b), "\n") {
+		text, _, _ := strings.Cut(line, "#")
+		fields := strings.Fields(text)
+		if len(fields) == 0 {
+			continue
+		}
+		where := fmt.Sprintf("%s:%d: %s", filepath.Base(name), i+1, strings.Join(fields, " "))
+		if err := f(where, fields); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
+	}
+	return nil
+}
+
+// arg finds the entry for one argument: its own, its service's, or the one
+// for every service.
+func (r *reviewed) arg(service, cmd, name string) *argReview {
+	for _, k := range []string{service + " " + cmd, service + " *", "* *"} {
+		if a := r.args[k+" --"+name]; a != nil {
+			a.used = true
+			return a
+		}
+	}
+	return nil
+}
+
+// secret finds the entry for a name: the service's, or the general one.
+func (r *reviewed) secret(service, name string) *nameReview {
+	if n := r.secrets[service+":"+name]; n != nil {
+		return n
+	}
+	return r.secrets[name]
+}
+
+func (r *reviewed) unused() []string {
+	var out []string
+	for _, a := range r.args {
+		if !a.used {
+			out = append(out, a.line)
+		}
+	}
+	for _, o := range r.ops {
+		if !o.used {
+			out = append(out, o.line)
+		}
+	}
+	for _, n := range r.secrets {
+		if !n.used {
+			out = append(out, n.line)
+		}
+	}
+	return out
+}

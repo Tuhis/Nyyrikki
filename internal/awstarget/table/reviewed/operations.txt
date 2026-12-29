@@ -1,0 +1,166 @@
+# Operations that need a decision (docs/11 D5, D7).
+#
+#   service:Operation class [reason]
+#
+# class  credentials  refused: the result holds a credential that works on
+#                     its own, and would outlive the approval
+#        cli-code     refused: the CLI runs its own code under this name
+#        allow        reviewed: found by the search, but holds no credential
+#
+# The generator searches every result for the names a credential goes by, and
+# fails on an operation it finds that isn't here. The search is by name, so
+# operations it can't find are listed too when someone knows of one.
+# Secrets kept as data, such as in Secrets Manager, aren't listed: reading
+# them is the accepted risk of docs/11 §6.
+
+account-access-runtime:GetRoleCredentials credentials
+acm:ExportCertificate credentials
+amplifybackend:GetBackendAuth credentials
+amplifyuibuilder:ExchangeCodeForToken credentials
+amplifyuibuilder:RefreshToken credentials
+appmonetization:CreateBillingPortalSession credentials
+appmonetization:CreateSubscriptionCheckoutSession credentials
+athena:CreatePresignedNotebookUrl credentials
+athena:GetSessionEndpoint credentials
+bedrock-agentcore:GetResourceApiKey credentials
+bedrock-agentcore:GetResourceOauth2Token credentials
+bedrock-agentcore:GetResourcePaymentToken credentials
+bedrock-agentcore:GetWorkloadAccessToken credentials
+bedrock-agentcore:GetWorkloadAccessTokenForJWT credentials
+bedrock-agentcore:GetWorkloadAccessTokenForUserId credentials
+cloudwatchomni:GetSpaceCredentialsForOrganization credentials
+cloudwatchomni:GetSpaceDataAccess credentials
+codeartifact:GetAuthorizationToken credentials
+codecatalyst:CreateAccessToken credentials
+codepipeline:GetJobDetails credentials
+codepipeline:GetThirdPartyJobDetails credentials
+codepipeline:PollForJobs credentials
+cognito-identity:GetCredentialsForIdentity credentials
+cognito-identity:GetOpenIdToken credentials
+cognito-identity:GetOpenIdTokenForDeveloperIdentity credentials
+cognito-idp:AdminInitiateAuth credentials
+cognito-idp:AdminRespondToAuthChallenge credentials
+cognito-idp:GetClientToken credentials
+cognito-idp:GetTokensFromRefreshToken credentials
+cognito-idp:InitiateAuth credentials
+cognito-idp:RespondToAuthChallenge credentials
+connect:GetFederationToken credentials
+connecthealth:GetPatientInsightsJob credentials
+credentialbroker:GetApiKey credentials
+credentialbroker:GetOAuthToken credentials
+credentialbroker:StartOAuthSession credentials
+dataexchange:CreateJob credentials
+dataexchange:GetAsset credentials
+dataexchange:GetJob credentials
+dataexchange:ListJobs credentials
+dataexchange:ListRevisionAssets credentials
+dataexchange:UpdateAsset credentials
+datazone:CreateConnection credentials
+datazone:GetConnection credentials
+datazone:GetEnvironmentCredentials credentials
+datazone:ListConnections credentials
+datazone:UpdateConnection credentials
+deadline:AssumeFleetRoleForRead credentials
+deadline:AssumeFleetRoleForWorker credentials
+deadline:AssumeQueueRoleForRead credentials
+deadline:AssumeQueueRoleForUser credentials
+deadline:AssumeQueueRoleForWorker credentials
+devops-agent:AssociateService credentials
+devops-agent:UpdateAssociation credentials
+ec2:CreateKeyPair credentials
+ecr-public:GetAuthorizationToken credentials
+ecr:GetAuthorizationToken credentials
+eks-auth:AssumeRoleForPodIdentity credentials
+emr-containers:GetManagedEndpointSessionCredentials credentials
+emr-serverless:GetSessionEndpoint credentials
+emr:GetSessionEndpoint credentials
+gamelift:CreateBuild credentials
+gamelift:GetComputeAccess credentials
+gamelift:GetComputeAuthToken credentials
+gamelift:RequestUploadCredentials credentials
+glue:BatchGetJobs credentials
+glue:GetJob credentials
+glue:GetJobs credentials
+glue:GetSessionEndpoint credentials
+grafana:CreateWorkspaceApiKey credentials
+grafana:CreateWorkspaceServiceAccountToken credentials
+iam:CreateAccessKey credentials
+iam:CreateServiceSpecificCredential credentials
+iam:CreateVirtualMFADevice credentials
+iam:ListVirtualMFADevices credentials
+iam:ResetServiceSpecificCredential credentials
+iot-managed-integrations:CreateProvisioningProfile credentials
+iot:CreateKeysAndCertificate credentials
+iot:CreateProvisioningClaim credentials
+iotsecuretunneling:OpenTunnel credentials
+iotsecuretunneling:RotateTunnelAccessToken credentials
+ivs-realtime:CreateParticipantToken credentials
+ivschat:CreateChatToken credentials
+kinesis-video-signaling:GetIceServerConfig credentials
+lakeformation:AssumeDecoratedRoleWithSAML credentials
+lakeformation:GetTemporaryDataLocationCredentials credentials
+lakeformation:GetTemporaryGlueFunctionCredentials credentials
+lakeformation:GetTemporaryGluePartitionCredentials credentials
+lakeformation:GetTemporaryGlueTableCredentials credentials
+license-manager:CreateToken credentials
+license-manager:GetAccessToken credentials
+lightsail:CreateBucketAccessKey credentials
+lightsail:CreateContainerServiceRegistryLogin credentials
+lightsail:CreateKeyPair credentials
+lightsail:DownloadDefaultKeyPair credentials
+lightsail:GetBucketAccessKeys credentials
+lightsail:GetInstanceAccessDetails credentials
+lightsail:GetRelationalDatabaseMasterUserPassword credentials
+mwaa:CreateCliToken credentials
+mwaa:CreateWebLoginToken credentials
+redshift-serverless:GetCredentials credentials
+redshift:GetClusterCredentials credentials
+redshift:GetClusterCredentialsWithIAM credentials
+redshift:GetIdentityCenterAuthToken credentials
+s3:CreateSession credentials
+s3control:GetDataAccess credentials
+signin:CreateBearerToken credentials
+signin:CreateOAuth2Token credentials
+signin:CreateOAuth2TokenWithIAM credentials
+signin:CreateOAuth2TokenWithTokenExchange credentials
+ssm:GetAccessToken credentials
+sso-oidc:CreateToken credentials
+sso-oidc:CreateTokenWithIAM credentials
+sso-oidc:RegisterClient credentials
+sso:GetRoleCredentials credentials
+sts:AssumeRole credentials
+sts:AssumeRoleWithSAML credentials
+sts:AssumeRoleWithWebIdentity credentials
+sts:AssumeRoot credentials
+sts:GetDelegatedAccessToken credentials
+sts:GetFederationToken credentials
+sts:GetScopedCredentials credentials
+sts:GetSessionToken credentials
+sts:GetWebIdentityToken credentials
+wickr:GetOidcInfo credentials
+
+ecs:ExecuteCommand cli-code starts the session-manager-plugin
+emr:AddInstanceGroups cli-code
+emr:DescribeCluster cli-code
+logs:StartLiveTail cli-code draws on a terminal
+ssm:StartSession cli-code starts the session-manager-plugin
+sso:Logout cli-code deletes local files
+
+appmesh:CreateVirtualGateway allow privateKey is a file path in the mesh's proxy
+appmesh:CreateVirtualNode allow privateKey is a file path in the mesh's proxy
+appmesh:DeleteVirtualGateway allow privateKey is a file path in the mesh's proxy
+appmesh:DeleteVirtualNode allow privateKey is a file path in the mesh's proxy
+appmesh:DescribeVirtualGateway allow privateKey is a file path in the mesh's proxy
+appmesh:DescribeVirtualNode allow privateKey is a file path in the mesh's proxy
+appmesh:UpdateVirtualGateway allow privateKey is a file path in the mesh's proxy
+appmesh:UpdateVirtualNode allow privateKey is a file path in the mesh's proxy
+cognito-sync:ListRecords allow SyncSessionToken continues a sync; it signs nothing in
+iot:CreateTopicRuleDestination allow secretKey names a key inside a secret
+iot:GetTopicRuleDestination allow secretKey names a key inside a secret
+iot:ListTopicRuleDestinations allow secretKey names a key inside a secret
+iotwireless:AssociateAwsAccountWithPartnerAccount allow only a private key the request itself gave
+payment-cryptography:ExportKey allow the key is wrapped with another one
+taxsettings:GetTaxRegistration allow taxDocumentAccessToken locates a document
+taxsettings:ListTaxRegistrations allow taxDocumentAccessToken locates a document
+wafv2:CreateAPIKey allow the API key goes into a public web page
+wafv2:ListAPIKeys allow the API key goes into a public web page

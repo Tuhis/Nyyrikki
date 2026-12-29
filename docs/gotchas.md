@@ -373,6 +373,15 @@ the doc.
 - **The AWS CLI's `/dev/stdin` needs a regular file.** `--cli-input-json
   file:///dev/stdin` and `--body /dev/stdin` fail when stdin is a pipe.
   ([docs/11](11-aws-target.md) M10)
+- **The AWS CLI's own command list is wrong in places**
+  (`awscli/data/ac.index`): `outfile` is listed as an optional flag but
+  is a required positional, and EC2's boolean pairs are listed as taking
+  a value. ([docs/11](11-aws-target.md) M19, measured 2026-12-29 with
+  2.44.9)
+- **Some AWS CLI commands carry an API operation's name but run the CLI's
+  own code**: `ssm start-session` and `ecs execute-command` start another
+  program. The service model doesn't say so.
+  ([docs/11](11-aws-target.md) M19)
 - **`automountServiceAccountToken` is pod-wide**: a second container in
   the pod gets the token too, unless it is an explicit volume mounted in
   one container. ([docs/11](11-aws-target.md) §5.4)

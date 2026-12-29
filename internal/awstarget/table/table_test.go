@@ -1,0 +1,202 @@
+package table
+
+import (
+	"bytes"
+	"compress/gzip"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func load(t *testing.T) *Table {
+	t.Helper()
+	tab, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tab
+}
+
+func arg(t *testing.T, tab *Table, service, cmd, name string) Arg {
+	t.Helper()
+	c, ok := tab.Services[service][cmd]
+	if !ok {
+		t.Fatalf("no command %s %s", service, cmd)
+	}
+	i := slices.IndexFunc(c.Args, func(a Arg) bool { return a.Name == name })
+	if i < 0 {
+		t.Fatalf("no argument %s %s --%s", service, cmd, name)
+	}
+	return c.Args[i]
+}
+
+// The cases docs/11 names, in the embedded table itself.
+func TestEmbedded(t *testing.T) {
+	tab := load(t)
+	if n := len(tab.Services); n < 400 {
+		t.Errorf("only %d services", n)
+	}
+
+	for _, c := range []struct{ service, cmd, arg string }{
+		{"s3api", "put-object", "body"},
+		{"lambda", "invoke-async", "invoke-args"},
+	} {
+		if a := arg(t, tab, c.service, c.cmd, c.arg); a.Path != PathIn {
+			t.Errorf("%v: path %q, want in", c, a.Path)
+		}
+	}
+	if a := arg(t, tab, "s3api", "get-object", "outfile"); a.Path != PathOut || !a.Positional || !a.Required {
+		t.Errorf("get-object outfile: %+v", a)
+	}
+	if a := arg(t, tab, "ec2", "get-password-data", "priv-launch-key"); !a.Refused {
+		t.Error("--priv-launch-key reads a file and isn't refused")
+	}
+
+	for id, want := range map[[2]string]Refusal{
+		{"sts", "assume-role"}:       RefusedCredentials,
+		{"iam", "create-access-key"}: RefusedCredentials,
+		{"mwaa", "create-cli-token"}: RefusedCredentials,
+		{"ssm", "start-session"}:     RefusedCLICode,
+		{"ecs", "execute-command"}:   RefusedCLICode,
+		{"emr", "describe-cluster"}:  RefusedCLICode,
+		{"s3api", "get-object"}:      "",
+	} {
+		c, ok := tab.Services[id[0]][id[1]]
+		if !ok || c.Refused != want {
+			t.Errorf("%v: found %v, refused %q, want %q", id, ok, c.Refused, want)
+		}
+	}
+	// A waiter runs the operation itself, and prints none of its result.
+	if c, ok := tab.Services["emr"]["wait cluster-running"]; !ok || c.Refused != "" {
+		t.Errorf("emr wait cluster-running: found %v, %+v", ok, c)
+	}
+	// The CLI's own commands aren't in it.
+	for _, id := range [][2]string{{"s3", "cp"}, {"configure", "export-credentials"}, {"ecr", "get-login-password"}, {"cloudformation", "deploy"}} {
+		if _, ok := tab.Services[id[0]][id[1]]; ok {
+			t.Errorf("%v is in the table", id)
+		}
+	}
+	for s, cmds := range tab.Services {
+		for n, c := range cmds {
+			for _, a := range c.Args {
+				if a.Name == "cli-input-yaml" || a.Name == "generate-cli-skeleton" || a.Name == "endpoint-url" {
+					t.Errorf("%s %s has --%s", s, n, a.Name)
+				}
+			}
+		}
+	}
+
+	// Where the CLI's index is wrong about how many values follow.
+	for id, want := range map[[3]string]string{
+		{"ec2", "modify-instance-attribute", "source-dest-check"}:            "?",
+		{"ec2", "modify-instance-attribute", "no-source-dest-check"}:         "0",
+		{"ec2", "run-instances", "secondary-private-ip-addresses"}:           "*",
+		{"ec2", "run-instances", "dry-run"}:                                  "0",
+		{"cloudsearch", "define-index-field", "facet-enabled"}:               "1",
+		{"lambda", "update-function-configuration", "timeout"}:               "",
+		{"sqs", "receive-message", "attribute-names"}:                        "*",
+		{"ec2", "wait instance-running", "instance-ids"}:                     "*",
+		{"cloudfront", "create-invalidation", "paths"}:                       "+",
+		{"s3api", "get-object", "outfile"}:                                   "",
+		{"ec2", "modify-instance-attribute", "no-ena-support"}:               "0",
+		{"ec2", "modify-subnet-attribute", "map-public-ip-on-launch"}:        "?",
+		{"secretsmanager", "delete-secret", "force-delete-without-recovery"}: "0",
+	} {
+		if a := arg(t, tab, id[0], id[1], id[2]); a.NArgs != want {
+			t.Errorf("%v takes %q values, want %q", id, a.NArgs, want)
+		}
+	}
+}
+
+func TestEmbeddedSecrets(t *testing.T) {
+	tab := load(t)
+	for id, want := range map[[3]string]bool{
+		{"secretsmanager", "put-secret-value", "secret-string"}:   true,
+		{"secretsmanager", "put-secret-value", "secret-id"}:       false,
+		{"ssm", "put-parameter", "value"}:                         true,
+		{"rds", "create-db-instance", "master-user-password"}:     true,
+		{"elasticache", "create-replication-group", "auth-token"}: true, // no mark
+		{"ec2", "bundle-instance", "owner-sak"}:                   true, // the CLI's own
+		{"ec2", "describe-instances", "next-token"}:               false,
+		{"apigateway", "put-integration", "credentials"}:          false, // a role
+		{"s3api", "put-object", "sse-customer-key"}:               true,
+	} {
+		if a := arg(t, tab, id[0], id[1], id[2]); a.Secret != want {
+			t.Errorf("%v: secret %v, want %v", id, a.Secret, want)
+		}
+	}
+
+	env := arg(t, tab, "lambda", "update-function-configuration", "environment")
+	if env.Secret || !env.SecretKey("Variables") {
+		t.Errorf("--environment: %+v", env)
+	}
+	doc := arg(t, tab, "secretsmanager", "put-secret-value", "cli-input-json")
+	for k, want := range map[string]bool{
+		"SecretString": true, "secretstring": true, "SecretBinary": true,
+		"SecretId": false, "VersionStages": false,
+		// Not in the model: judged by its name.
+		"DB_PASSWORD": true, "apiToken": true, "Colour": false,
+	} {
+		if got := doc.SecretKey(k); got != want {
+			t.Errorf("--cli-input-json %s: secret %v, want %v", k, got, want)
+		}
+	}
+	// A key shown in one command's value isn't shown in another's.
+	tags := arg(t, tab, "lambda", "tag-resource", "tags")
+	if !tags.SecretKey("SecretId") || tags.SecretKey("team") {
+		t.Error("keys of --tags aren't judged by their names")
+	}
+	whole := Arg{Secret: true}
+	if !whole.SecretKey("anything") {
+		t.Error("a key of a secret argument is shown")
+	}
+}
+
+func TestDecode(t *testing.T) {
+	zip := func(s string) string {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		_, _ = z.Write([]byte(s))
+		_ = z.Close()
+		return b.String()
+	}
+	for name, in := range map[string]string{
+		"not gzip":      "x",
+		"cut short":     zip(`{"version":"2.1.0"}`)[:20],
+		"not JSON":      zip("x"),
+		"unknown field": zip(`{"version":"2.1.0","services":{"a":{}},"more":1}`),
+		"no version":    zip(`{"services":{"a":{}}}`),
+		"no services":   zip(`{"version":"2.1.0"}`),
+	} {
+		if _, err := Decode(strings.NewReader(in)); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	if _, err := Decode(strings.NewReader(zip(`{"version":"2.1.0","services":{"a":{}}}`))); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestParsePin(t *testing.T) {
+	sum := strings.Repeat("0a", 32)
+	good := "version 2.44.9\nx86_64 " + sum + "\naarch64 " + sum + "\n"
+	p, err := ParsePin(good)
+	if err != nil || p.Version != "2.44.9" || p.SHA256["aarch64"] != sum || p.String() != good {
+		t.Errorf("%+v, %v", p, err)
+	}
+	for _, bad := range []string{
+		"",
+		"version 2.44.9\nx86_64 " + sum + "\n",
+		good + "more\n",
+		strings.Replace(good, "2.44.9", "2.44.9/../x", 1),
+		strings.Replace(good, "2.44.9", "1.44.9", 1),
+		strings.Replace(good, "version ", "", 1),
+		strings.Replace(good, "aarch64", "arm64", 1),
+		strings.Replace(good, sum, sum[:62], 1),
+		strings.Replace(good, sum, strings.ToUpper(sum), 1),
+	} {
+		if _, err := ParsePin(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
