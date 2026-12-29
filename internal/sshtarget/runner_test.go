@@ -349,6 +349,7 @@ func TestSSHRunInteractive(t *testing.T) {
 	}()
 	ft.waitFor(t, "READY")
 	ft.resizes <- targetSize(100, 40)
+	waitEvent(t, h.host, "window-change")
 	ft.inW.Write([]byte("hello\n"))
 	ft.waitFor(t, "got:hello")
 	ft.inW.Write([]byte("exit 5\n"))
