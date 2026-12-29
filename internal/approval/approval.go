@@ -61,6 +61,26 @@ type SOPSTarget struct {
 	Keys   []string
 }
 
+// AWSRequest is what the approver is shown of a request on an AWS target
+// besides its command (docs/11 D8). Command is the service and operation,
+// or waiter, as the parser read them. Account, Role and Human come from
+// config. None of it is HTML-escaped.
+type AWSRequest struct {
+	Command string
+	Region  string
+	Account string
+	Role    string // path and name
+	Human   string
+}
+
+// AWSTarget is what an elevation prompt says of an AWS target (docs/11
+// §5.3): a window on it is one on every allowed command, as this role.
+type AWSTarget struct {
+	Target  string
+	Account string
+	Role    string // path and name
+}
+
 // RunPrompt asks for a one-off approval of one request (docs/05 D5).
 // Argv and Stdin are the display forms from docs/04 §5.2 and docs/07 D2,
 // already redacted where the type redacts (docs/04 D14) but not
@@ -76,7 +96,9 @@ type RunPrompt struct {
 	// SOPS is set for a SOPS target (Type codes.TypeSOPS, docs/10 D8);
 	// Argv is then the sops command line and Stdin the file's size and
 	// hash.
-	SOPS        *SOPSRequest
+	SOPS *SOPSRequest
+	// AWS is set for an AWS target (Type codes.TypeAWS, docs/11 D8).
+	AWS         *AWSRequest
 	RunAs       Identity
 	Agent       Agent
 	Argv        string
@@ -94,7 +116,8 @@ type TargetGroup struct {
 }
 
 // ElevationPrompt asks for an elevation (docs/05 D7).
-// RunAs is the Kubernetes identity, for the targets SSH doesn't list;
+// RunAs is the Kubernetes identity, for the targets that SSH, SOPS and
+// AWS don't list;
 // SSH lists the SSH targets among Targets (docs/07 D12). Targets is
 // every target the elevation covers, groups already expanded; Groups
 // says which of them came from which group the agent named.
@@ -107,7 +130,9 @@ type ElevationPrompt struct {
 	RunAs      Identity
 	SSH        []SSHHost
 	// SOPS lists the SOPS targets among Targets (docs/10 D8).
-	SOPS      []SOPSTarget
+	SOPS []SOPSTarget
+	// AWS lists the AWS targets among Targets (docs/11 §5.3).
+	AWS       []AWSTarget
 	Agent     Agent
 	Reason    string
 	ExpiresAt time.Time

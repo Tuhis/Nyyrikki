@@ -156,6 +156,18 @@ func newSSHRunner(cfg *config.Config, keys *sshca.Keys, aw audit.Appender, log *
 	})
 }
 
+// refuseAWS keeps Nyyrikki from starting with an AWS target: nothing can
+// run a command on one yet, and nobody should be asked to approve one.
+// docs/11's AW4 replaces it with the runner.
+func refuseAWS(cfg *config.Config) error {
+	for _, t := range cfg.Targets {
+		if t.Type() == codes.TypeAWS {
+			return fmt.Errorf("target %s: AWS targets can't run commands in this version", t.Name)
+		}
+	}
+	return nil
+}
+
 // Run starts nyyrikkid and blocks until ctx ends or a listener fails.
 func Run(ctx context.Context, cfg *config.Config, o Options) error {
 	if o.Logger == nil {
@@ -175,6 +187,9 @@ func Run(ctx context.Context, cfg *config.Config, o Options) error {
 		o.Executable = exe
 	}
 	log := o.Logger
+	if err := refuseAWS(cfg); err != nil {
+		return err
+	}
 
 	db, err := store.Open(ctx, filepath.Join(cfg.Server.StateDir, "nyyrikki.db"))
 	if err != nil {
@@ -245,7 +260,7 @@ func Run(ctx context.Context, cfg *config.Config, o Options) error {
 
 	targets := map[string]kubectl.Target{}
 	for _, t := range cfg.Targets {
-		if t.SSH != nil || t.SOPS != nil {
+		if t.Type() != codes.TypeKubernetes {
 			continue
 		}
 		targets[t.Name] = kubectl.Target{
