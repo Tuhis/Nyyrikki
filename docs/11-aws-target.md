@@ -1,6 +1,6 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
-**Status**: drafted 2026-12-29. Owner decisions OD1–OD7 taken the same
+**Status**: drafted 2026-12-29. Owner decisions OD1–OD8 taken the same
 day. Open: the measurements that need a real AWS account (M15–M17).
 Nothing is implemented. Status lives in
 [`ROADMAP.md`](../ROADMAP.md).
@@ -76,7 +76,7 @@ documentation, read the same day.
 | M12 | A bad `--region` can't change the host | `--region evil.com/x` | Refused by the CLI. D5 checks it anyway |
 | M13 | The models mark secret parameters | walked every operation's input for `sensitive` | 1,681 of 20,835 operations have one, among them `ssm put-parameter --value`, `secretsmanager` secrets, RDS master passwords and Lambda environments. **Not all**: ElastiCache's `AuthToken` and CloudFormation's `Parameters` aren't marked. D8 |
 | M14 | Known operations return credentials | searched every operation's output for credential field names | 57 found, `sts assume-role` and `iam create-access-key` among them. The search is by name, so it isn't complete. D7 |
-| M15 | Web identity → base role → human role works with a source identity, and CloudTrail shows it | AWS documentation: `AssumeRole` takes `SourceIdentity`, which can't be changed later in the session and is in CloudTrail; `AssumeRoleWithWebIdentity` has no such parameter and takes it only from the token. IAM fetches the issuer's keys from its public URL | Read, **not yet run** against a real account. D2 |
+| M15 | Web identity → base role → human role works with a source identity, and CloudTrail shows it | AWS documentation: `AssumeRole` takes `SourceIdentity`, which can't be changed later in the session and is in CloudTrail; `AssumeRoleWithWebIdentity` has no such parameter and takes it only from the token. IAM fetches the issuer's keys from its public URL | Read, **not yet run** against a real account. `dev/aws-identity-check.sh` checks the access-key route (OD6); federation needs a cluster's token and is checked by hand. D2 |
 | M16 | A session lasts at least 15 minutes | AWS documentation, `DurationSeconds`: 900 seconds minimum | Read. OD3 |
 | M17 | Ending a session early with a time condition breaks CloudFormation | AWS documentation: without a service role, CloudFormation uses "a temporary session that it generates from your user credentials" for the stack's operations. That the condition carries over to that session is **an inference, not measured** | Open. OD3 |
 | M18 | Landlock isolates runs of the same user, and the CLI works under it | a launcher that allows the CLI's files read-only and the run's own directory, then executes the program; tried on the host (kernel 6.18, Landlock ABI 7) and in M1's container with Docker's default seccomp profile | Confirmed in both. Without it, a process read another's environment and files; with it, both reads and signals are refused. On the host the CLI worked with `/dev/stdin` and `/dev/stdout`, and M5's `file:///proc/self/environ` **failed**. In the container only `aws --version` was run. With only ABI 1's restrictions (Linux 5.13), emulated on the same kernel, the reads are still refused and the CLI still works, but a run can signal another. Signals need ABI 6 (Linux 6.12). ABI 7 doesn't restrict connecting to a Unix socket by path; ABI 9 does (kernel documentation). D13, D14 |
@@ -92,6 +92,7 @@ documentation, read the same day.
 | OD5 | The high-level `aws s3` commands aren't API operations, but agents use them all the time. Include any? | **`ls`, `cp`, `mv` and `rm`, where every path is `s3://…` or, for `cp`, `-`** (stdin or stdout) (owner, 2026-12-29). As the last chunk (AW6), so it doesn't hold up the rest. Not `sync`, `presign`, `website`, `mb` or `rb`. |
 | OD6 | What credential does Nyyrikki start from? | **Web identity federation, or an IAM user's access key in a Secret**, as docs/10 D6 does for Google (owner, 2026-12-29). Federation keeps no AWS secret, but AWS must be able to reach the cluster's issuer on the internet (M15). The key is for clusters where it can't. |
 | OD7 | Runs that happen at the same time share the executor's container and user. Isolate each with Landlock, or never run different targets or humans at once? | **Landlock** (owner, 2026-12-29; D13). The alternative lets one long `wait` on one account block every other. |
+| OD8 | What form does the AWS-side setup ship in: Terraform, CloudFormation or a script? | **Terraform** (owner, 2026-12-29). The roles and their boundary are part of the security design, so a change to them should be shown before it is applied, and drift should be visible. |
 
 ## 4. Decisions
 
@@ -218,8 +219,8 @@ container.
 
 ### 5.5 Setting AWS up
 
-`docs/setup/aws.md` and a CloudFormation template in `deploy/aws-target/`
-(AW5) set up, by the operator's hand:
+`docs/setup/aws.md` and a Terraform module in `deploy/aws-target/`
+(AW5, OD8), which the operator reviews and applies, set up:
 
 - the **OIDC provider** and the **base role**, trusting only Nyyrikki's
   ServiceAccount and allowed only `sts:AssumeRole` and
@@ -233,6 +234,8 @@ container.
   except for roles the operator lists;
 - CloudTrail, with data events where object-level reads matter.
 
+The module never creates the IAM user's access key: Terraform would keep
+the secret in its state. The setup doc has the command that creates one.
 Nyyrikki never configures AWS and doesn't check the boundary.
 
 ## 6. Security considerations
@@ -304,6 +307,7 @@ Nyyrikki never configures AWS and doesn't check the boundary.
 | G13 A run can't read another run's environment or files, or have the executor accept its connection, and from ABI 6 can't signal it; without Landlock nothing starts | tests with two runs at once, in the executor image, with all restrictions and with ABI 1's only; a test with Landlock reported missing (AW3); the first test repeated on the owner's nodes (AW5) |
 | G14 The executor refuses another user ID, a malformed or oversized message and another protocol version | tests against the socket; a fuzz test of the decoder (AW3) |
 | G15 A run over the limit waits, starts when a slot frees with its full timeout, and is refused after 60 seconds or at the elevation's expiry with no STS call made; parallel runs under one elevation are all cut by "End now" | integration tests with a stub CLI and a fake STS (AW4) |
+| G16 The Terraform module gives the base identity nothing but assuming the human roles, each human role a trust policy with that human's source identity and the boundary, and puts no secret in its state | `terraform validate` and `terraform test` with a mocked provider, in CI (AW5) |
 
 ## 8. Chunks
 
@@ -313,7 +317,7 @@ Nyyrikki never configures AWS and doesn't check the boundary.
 | **AW2** | `internal/awstarget`: the parser, digest, display and redaction; the `aws` block in config; `type: "aws"` in `list_targets`; both messages | G1, G3 (unit), G5 |
 | **AW3** | `internal/awsexec` and the executor image: protocol and caller check, environment, Landlock, stdin as a file, cuts | G2, G3, G4 (executor), G7, G13, G14 |
 | **AW4** | The STS client, the runner, the queue, the output check, audit; wiring into the decision point, MCP and CLI | G4, G6, G8, G15 |
-| **AW5** | The chart, the explicit ServiceAccount token volume, releasing and signing the second image, `deploy/aws-target/`, `docs/setup/aws.md`, the dated notes in other docs, the manual check | G9, G11, G13 (the owner's nodes) |
+| **AW5** | The chart, the explicit ServiceAccount token volume, releasing and signing the second image, `deploy/aws-target/`, `docs/setup/aws.md`, the dated notes in other docs, the manual check | G9, G11, G13 (the owner's nodes), G16 |
 | **AW6** | The `s3` commands of OD5 | G12 |
 
 Ordering notes: M15 is run on a real account before AW4, and before the
