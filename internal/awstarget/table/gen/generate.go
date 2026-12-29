@@ -209,8 +209,8 @@ func (g *generator) arg(m *model, op *operation, c command, a indexArg, members 
 			}
 			out.Fields = r.JSONValue
 			below := newKeys()
-			below.code = g.code(m, name, r)
-			if out.Secret = g.secret(m, name, r); !out.Secret {
+			below.code = g.code(m, op.Input.Shape, name, r)
+			if out.Secret = g.secret(m, op.Input.Shape, name, r); !out.Secret {
 				g.below(m, r.Shape, map[string]bool{}, below)
 			}
 			below.put(&out)
@@ -267,8 +267,8 @@ func (g *generator) arg(m *model, op *operation, c command, a indexArg, members 
 			g.problem("a whole service's entry must not change a type: %s %s --%s", c.service, c.name, a.name)
 		}
 		from = append(from, n)
-		below.code = below.code || g.code(m, n, r)
-		if g.secret(m, n, r) {
+		below.code = below.code || g.code(m, op.Input.Shape, n, r)
+		if g.secret(m, op.Input.Shape, n, r) {
 			out.Secret = true
 		} else {
 			g.below(m, r.Shape, map[string]bool{}, below)
@@ -300,20 +300,24 @@ func (m *model) isSwitch(s *shape) bool {
 	return s.Type == "structure" && len(s.Members) == 1 && v != nil && m.Shapes[v.Shape].Type == "boolean"
 }
 
-// code reports whether a member the models mark as sensitive holds what will
-// run, which is shown (docs/11 OD9).
-func (g *generator) code(m *model, name string, r *ref) bool {
+// sensitive reports whether the models mark a member as sensitive.
+func (m *model) sensitive(r *ref) bool { return r.Sensitive || m.marked(r.Shape, map[string]bool{}) }
+
+// code reports whether a member of the shape in that the models mark as
+// sensitive holds what will run, which is shown (docs/11 OD9).
+func (g *generator) code(m *model, in, name string, r *ref) bool {
 	rev := g.rev.secret(m.dir, name)
-	if rev == nil || rev.class != "code" || !r.Sensitive && !m.marked(r.Shape, map[string]bool{}) {
+	if rev == nil || rev.class != "code" || !m.sensitive(r) {
 		return false
 	}
 	rev.used = true
-	rev.found[g.op] = true
+	rev.found[g.op+" "+in+"."+name] = true
 	m.fields(r.Shape, map[string]bool{}, rev.found)
 	return true
 }
 
-// fields adds the names of the members at any depth below a shape to found.
+// fields adds the members at any depth below a shape to found, and whether
+// they are marked.
 func (m *model) fields(name string, seen, found map[string]bool) {
 	if seen[name] {
 		return
@@ -321,7 +325,11 @@ func (m *model) fields(name string, seen, found map[string]bool) {
 	seen[name] = true
 	s := m.Shapes[name]
 	for n, r := range s.Members {
-		found["."+n] = true
+		id := name + "." + n
+		if m.sensitive(r) {
+			id += " (marked)"
+		}
+		found[id] = true
 		m.fields(r.Shape, seen, found)
 	}
 	for _, r := range []*ref{s.Member, s.Key, s.Value} {
@@ -332,11 +340,11 @@ func (m *model) fields(name string, seen, found map[string]bool) {
 }
 
 // secret reports whether a member's whole value is secret (docs/11 D8).
-func (g *generator) secret(m *model, name string, r *ref) bool {
-	if g.code(m, name, r) {
+func (g *generator) secret(m *model, in, name string, r *ref) bool {
+	if g.code(m, in, name, r) {
 		return false
 	}
-	marked := r.Sensitive || m.marked(r.Shape, map[string]bool{})
+	marked := m.sensitive(r)
 	if !table.Sounds.MatchString(name) {
 		return marked
 	}
@@ -369,11 +377,11 @@ func (g *generator) below(m *model, name string, seen map[string]bool, found *ke
 	seen[name] = true
 	s := m.Shapes[name]
 	for n, r := range s.Members {
-		if g.secret(m, n, r) {
+		if g.secret(m, name, n, r) {
 			found.secret[n] = true
 			continue
 		}
-		found.code = found.code || g.code(m, n, r)
+		found.code = found.code || g.code(m, name, n, r)
 		if table.Sounds.MatchString(n) {
 			found.shown[n] = true
 		}

@@ -40,7 +40,8 @@ const fakeModel = `{
   "Nested":   {"type": "structure", "members": {
      "Self": {"shape": "Nested"}, "Plain": {"shape": "Str"}, "Env": {"shape": "HiddenMap"},
      "AuthToken": {"shape": "Str"}, "SecretArn": {"shape": "Str"}, "UseToken": {"shape": "Bool"}}},
-  "Job":      {"type": "structure", "members": {"Script": {"shape": "HiddenMap"}, "Input": {"shape": "Hidden"}}},
+  "Job":      {"type": "structure", "members": {"Script": {"shape": "Script"}, "Input": {"shape": "Hidden"}}},
+  "Script":   {"type": "structure", "sensitive": true, "members": {"Text": {"shape": "Str"}, "Arg": {"shape": "Hidden"}}},
   "Nesteds":  {"type": "list", "member": {"shape": "Nested"}},
   "PutIn":    {"type": "structure", "members": {
      "ThingID": {"shape": "Str"}, "Version": {"shape": "Str"}, "Doc": {"shape": "Str", "jsonvalue": true}, "Force": {"shape": "Bool"},
@@ -106,7 +107,7 @@ thing:OpenShell cli-code draws on a terminal
 AuthToken secret
 SecretArn shown # an ARN
 SecretId identifier
-thing:Script code 1:2776823f
+thing:Script code 4:2aa8e616
 `
 )
 
@@ -243,14 +244,14 @@ func TestGenerate(t *testing.T) {
 		!slices.Equal(a.ShownKeys, []string{"SecretArn", "UseToken"}) {
 		t.Errorf("parts: %+v", a)
 	}
-	if a := args["cli-input-json"]; !slices.Equal(a.SecretKeys, []string{"AuthToken", "Code", "Env", "Input"}) || !slices.Contains(a.ShownKeys, "SecretId") {
+	if a := args["cli-input-json"]; !slices.Equal(a.SecretKeys, []string{"Arg", "AuthToken", "Code", "Env", "Input"}) || !slices.Contains(a.ShownKeys, "SecretId") {
 		t.Errorf("cli-input-json: %+v", a)
 	}
 	// What will run is shown, though marked; what is next to it isn't.
 	if a := args["script"]; a.Secret || !a.Code || a.SecretKeys != nil {
 		t.Errorf("script: %+v", a)
 	}
-	if a := args["job"]; a.Secret || !a.Code || !slices.Equal(a.SecretKeys, []string{"Input"}) {
+	if a := args["job"]; a.Secret || !a.Code || !slices.Equal(a.SecretKeys, []string{"Arg", "Input"}) {
 		t.Errorf("job: %+v", a)
 	}
 	if args["parts"].Code || args["code"].Code {
@@ -302,9 +303,13 @@ func TestUnreviewed(t *testing.T) {
 		"code that isn't marked": {secrets: "thing:Version code 1:00000000\n", want: "reviewed, but not in this build: secrets.txt"},
 		"code of another operation": {files: model(`"GetIn":    {"type": "structure", "members": {`, `"GetIn":    {"type": "structure", "members": {"Script": {"shape": "Hidden"}, `),
 			rows: add(row{"aws.thing", "get-thing", "script", "string", nil, false}),
-			want: "code in other operations or with other fields than reviewed, now 3:"},
+			want: "code in other operations or with other fields than reviewed, now "},
+		"code in another place": {files: model(`"Self": {"shape": "Nested"}`, `"Self": {"shape": "Nested"}, "Script": {"shape": "Hidden"}`),
+			want: "code in other operations or with other fields than reviewed, now "},
+		"code with a field that lost its mark": {files: model(`"Arg": {"shape": "Hidden"}`, `"Arg": {"shape": "Str"}`),
+			want: "code in other operations or with other fields than reviewed, now "},
 		"code with another field": {files: model(`"value": {"shape": "Hidden"}`, `"value": {"shape": "Hidden2"}`),
-			want: "code in other operations or with other fields than reviewed, now 2:"},
+			want: "code in other operations or with other fields than reviewed, now "},
 		"unknown parameter":      {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Gone\n", want: "a parameter that doesn't exist"},
 		"streamed parameter":     {rows: add(row{"aws.thing", "put-thing", "x", "string", nil, false}), arguments: "thing put-thing --x value Body\n", want: "sets a streamed parameter"},
 		"wide entry, other type": {rows: add(row{"aws.thing", "put-thing", "x", "blob", nil, false}), arguments: "thing * --x value ThingID\n", want: "must not change a type"},
