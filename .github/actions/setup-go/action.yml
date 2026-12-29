@@ -1,0 +1,48 @@
+# Go for a CI job (docs/01 D18). Two cases:
+#
+#  * A runner without /mnt/ci-cache (GitHub-hosted, a fork's, or a
+#    self-hosted pool without the volume): actions/setup-go, with its
+#    GitHub cache.
+#  * The owner's self-hosted runners, which mount a volume there (ioio
+#    clusters/baremetal/actions-runners/ci-cache.yaml): Go's modules and
+#    toolchains come from the volume, not the internet. GitHub's cache isn't
+#    used: restoring it is a download of ~1.1 GB that took about 4 minutes
+#    (measured 2026-12-29).
+#
+# Every job in the pool can write to the volume, pull requests' jobs
+# included, so nothing read from it is trusted. It holds only module zips
+# and go.mod files (save-go-modules), used as a GOPROXY. Go copies each into
+# the job's own module cache and checks it there against go.sum or the
+# checksum database, toolchains included. A tampered file fails the job; it
+# is never compiled.
+#
+# GOCACHE stays the job's own. Go doesn't verify build cache entries, so in
+# a shared one a pull request could plant what a later job compiles, and
+# turn another pull request's gates, or main's, green. The price is
+# compiling from cold in every job. For the same reason, don't point
+# GOMODCACHE at the volume: Go trusts a module it finds already extracted.
+#
+# release.yml doesn't use this action.
+name: Set up Go
+description: Install the latest patch of a Go version, with modules from the runners' shared volume when it is mounted.
+
+inputs:
+  go-version:
+    description: A minor version and .x, e.g. 1.26.x.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: shared
+      shell: bash
+      env:
+        WANT: ${{ inputs.go-version }}
+      run: $GITHUB_ACTION_PATH/shared-go.sh "$WANT"
+    - if: steps.shared.outputs.used != 'true'
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version: ${{ inputs.go-version }}
+        # The latest patch, not a cached one: govulncheck flags fixed
+        # standard-library vulnerabilities in older patches (docs/01 D1).
+        check-latest: true
