@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"maps"
 	"regexp"
@@ -40,7 +41,7 @@ var (
 	resultShape = regexp.MustCompile(`(Response|Result|Output)$`)
 	// credentialURL matches an output member for an address that lets in
 	// whoever opens it, and urlOperation an operation that makes any address.
-	credentialURL = regexp.MustCompile(`(?i)(signed|login|signin|stream|embed|authorized|ui|webhook|invitation|bundle).*ur[li]s?$`)
+	credentialURL = regexp.MustCompile(`(?i)(signed|login|signin|stream|embed|authoriz(ed|ation)|registration|ui|webhook|invitation|bundle).*ur[li]s?$`)
 	urlOperation  = regexp.MustCompile(`(?i)ur[li]s?$`)
 )
 
@@ -106,8 +107,8 @@ func generate(b *build, version string, rev *reviewed) (*table.Table, []string) 
 		t.Services[c.service][name] = g.command(m, op, c, dir+":"+opName)
 	}
 	for _, o := range rev.outputs {
-		if n := len(o.ops); n > 0 && n != o.count {
-			g.problem("name in the results of %d operations, reviewed for %d: %s (%s)", n, o.count,
+		if now := opSet(o.ops); len(o.ops) > 0 && now != o.set {
+			g.problem("name in the results of other operations than reviewed, now %s: %s (%s)", now,
 				o.line, strings.Join(slices.Sorted(maps.Keys(o.ops)), ", "))
 		}
 	}
@@ -377,6 +378,13 @@ func (m *model) hasBody(output string) bool {
 	return false
 }
 
+// opSet identifies a set of operations: how many, and a hash of their names,
+// so that one can't take another's place.
+func opSet(ops map[string]bool) string {
+	sum := sha256.Sum256([]byte(strings.Join(slices.Sorted(maps.Keys(ops)), "\n")))
+	return fmt.Sprintf("%d:%x", len(ops), sum[:4])
+}
+
 // credentials returns what in an operation's result may be a credential, by
 // name, at any depth, and neither rev, the operation's own entry, nor the list
 // of names covers.
@@ -399,6 +407,9 @@ func (g *generator) credentials(m *model, op *operation, id string, rev *opRevie
 	return slices.Sorted(maps.Keys(found))
 }
 
+// credentialNames returns the names in an operation's result that may be a
+// credential's: "Shape.Member", because a name reviewed in one structure says
+// nothing about another, or the operation's own name.
 func (m *model) credentialNames(op *operation, id string) map[string]bool {
 	found, seen := map[string]bool{}, map[string]bool{}
 	if op.Output == nil {
@@ -439,7 +450,7 @@ func (m *model) credentialNames(op *operation, id string) map[string]bool {
 			switch t := m.Shapes[inner]; t.Type {
 			case "string", "blob", "map":
 				if len(t.Enum) == 0 {
-					found[n] = true
+					found[name+"."+n] = true
 				}
 			case "structure":
 				parts(inner)

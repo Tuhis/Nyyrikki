@@ -274,7 +274,7 @@ func TestUnreviewed(t *testing.T) {
 			want: "parameter without an argument: thing put-thing: New"},
 		"credential in a result": {files: model(`"Body": {"shape": "Data"}}},
   "Creds"`, `"Body": {"shape": "Data"}, "sessionToken": {"shape": "Str"}}},
-  "Creds"`), want: "operation that may return a credential: thing:GetThing (sessionToken)"},
+  "Creds"`), want: "operation that may return a credential: thing:GetThing (GetOut.sessionToken)"},
 		"secret-sounding name": {files: model(`"Plain"`, `"ProxyPassword"`), want: "secret-sounding name: ProxyPassword (thing)"},
 		"waiter without a model": {rows: add(row{"aws.thing.wait", "gone", "x", "string", nil, false}),
 			want: "waiter without a model: thing wait gone"},
@@ -341,14 +341,16 @@ func TestCredentialSearch(t *testing.T) {
   "ApiKey": {"type": "structure", "members": {"value": {"shape": "Str"}}},
   "GetAccessTokenOutput": {"type": "structure", "members": {"value": {"shape": "Str"}}},`
 	for _, c := range []struct{ members, want string }{
-		{`"Password": {"shape": "Str"}`, "Password"},
-		{`"Secret": {"shape": "Str"}`, "Secret"},
-		{`"ServiceCredentials": {"shape": "HiddenMap"}`, "ServiceCredentials"},
-		{`"BackupTokens": {"shape": "Strs"}`, "BackupTokens"},
+		{`"Password": {"shape": "Str"}`, "GetOut.Password"},
+		{`"Secret": {"shape": "Str"}`, "GetOut.Secret"},
+		{`"ServiceCredentials": {"shape": "HiddenMap"}`, "GetOut.ServiceCredentials"},
+		{`"BackupTokens": {"shape": "Strs"}`, "GetOut.BackupTokens"},
 		{`"streamKey": {"shape": "Part"}`, "Part.value"},
 		{`"streamKeys": {"shape": "Parts2"}`, "Part.value"},
-		{`"PresignedURL": {"shape": "Str"}`, "PresignedURL"},
-		{`"ActivationCode": {"shape": "Str"}`, "ActivationCode"},
+		{`"PresignedURL": {"shape": "Str"}`, "GetOut.PresignedURL"},
+		{`"authorizationUrl": {"shape": "Str"}`, "GetOut.authorizationUrl"},
+		{`"registrationUrl": {"shape": "Str"}`, "GetOut.registrationUrl"},
+		{`"ActivationCode": {"shape": "Str"}`, "GetOut.ActivationCode"},
 		{`"item": {"shape": "ApiKey"}`, "ApiKey.value"},
 		{`"item": {"shape": "GetAccessTokenOutput"}`, "GetAccessTokenOutput.value"},
 		{`"NextToken": {"shape": "Str"}, "SecretArn": {"shape": "Str"}, "HasPassword": {"shape": "Bool"}, "Plain": {"shape": "Part"}`, ""},
@@ -373,15 +375,24 @@ func TestCredentialSearch(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, p, want)
 		}
 	}
-	one("both names reviewed", find(two, "", "", "thing:Password 1 because\nthing:Secret 1 because\n"), "")
-	one("one name reviewed", find(two, "", "", "thing:Password 1 because\n"), "thing:GetThing (Secret)")
-	one("one operation too many", find(two, "", "", "thing:Password 1 because\nthing:Secret 2 because\n"), "in the results of 1 operations, reviewed for 2: ")
-	one("operation reviewed", find(two, "", "thing:GetThing allow Password,Secret because\n", ""), "")
-	one("a name in each list", find(two, "", "thing:GetThing allow Password because\n", "thing:Secret 1 because\n"), "")
+	const gone = "aaaaaaaa" // a hash of other names
+	get := strings.TrimPrefix(opSet(map[string]bool{"thing:GetThing": true}), "1:")
+	pass := "thing:GetOut.Password 1:" + get + " because\n"
+	secret := "thing:GetOut.Secret 1:" + get + " because\n"
+	one("both names reviewed", find(two, "", "", pass+secret), "")
+	one("one name reviewed", find(two, "", "", pass), "thing:GetThing (GetOut.Secret)")
+	one("one operation too many", find(two, "", "", pass+"thing:GetOut.Secret 2:"+get+" because\n"), "now 1:"+get+": outputs.txt")
+	one("an operation in place of another", find(two, "", "", pass+"thing:GetOut.Secret 1:"+gone+" because\n"), "(thing:GetThing)")
+	const second = `, "Other": {"shape": "Other"}`
+	const other = `"Other": {"type": "structure", "members": {"Password": {"shape": "Str"}}},`
+	one("the name in another structure", find(two+second, other, "", pass+secret), "thing:GetThing (Other.Password)")
+	one("operation reviewed", find(two, "", "thing:GetThing allow GetOut.Password,GetOut.Secret because\n", ""), "")
+	one("a name in each list", find(two, "", "thing:GetThing allow GetOut.Password because\n", secret), "")
 	// An "allow" covers the names it lists and no others.
-	one("a new name in an allowed operation", find(two, "", "thing:GetThing allow Password because\n", ""), "thing:GetThing (Secret)")
-	one("an allowed name that is gone", find(two, "", "thing:GetThing allow Password,Secret,Gone because\n", ""), "not in the result of thing:GetThing: Gone")
-	one("an entry nothing uses", find(two, "", "thing:GetThing allow Password,Secret because\n", "thing:Password 1 because\n"), "not in this build: outputs.txt")
+	one("a new name in an allowed operation", find(two, "", "thing:GetThing allow GetOut.Password because\n", ""), "thing:GetThing (GetOut.Secret)")
+	one("the name elsewhere in an allowed operation", find(two+second, other, "thing:GetThing allow GetOut.Password,GetOut.Secret because\n", ""), "thing:GetThing (Other.Password)")
+	one("an allowed name that is gone", find(two, "", "thing:GetThing allow GetOut.Password,GetOut.Secret,Gone because\n", ""), "not in the result of thing:GetThing: Gone")
+	one("an entry nothing uses", find(two, "", "thing:GetThing allow GetOut.Password,GetOut.Secret because\n", pass), "not in this build: outputs.txt")
 }
 
 func TestReviewedArguments(t *testing.T) {
@@ -423,9 +434,9 @@ func TestReviewedSyntax(t *testing.T) {
 		{"", "", "Token\n"},
 		{"", "", "Token maybe\n"},
 		{"", "", "Token shown\nToken secret\n"},
-		{"", "", "", "Token 1 because\n"},
+		{"", "", "", "Token 1:01234567 because\n"},
 		{"", "", "", "thing:Token because it is\n"},
-		{"", "", "", "thing:Token 1 because\nthing:Token 1 really\n"},
+		{"", "", "", "thing:Token 1:01234567 because\nthing:Token 1:01234567 really\n"},
 	} {
 		dir := t.TempDir()
 		writeLists(t, dir, c[0], c[1], c[3], c[2])
@@ -508,7 +519,7 @@ func TestRun(t *testing.T) {
 	}
 
 	// A decision changes, and the table doesn't.
-	writeLists(t, dir, fakeArguments, strings.Replace(fakeOperations, "credentials", "allow SecretAccessKey no it doesn't", 1), "",
+	writeLists(t, dir, fakeArguments, strings.Replace(fakeOperations, "credentials", "allow Creds.SecretAccessKey no it doesn't", 1), "",
 		strings.Replace(fakeSecrets, "AuthToken secret", "AuthToken shown", 1))
 	err = run(true)
 	if err == nil || !strings.Contains(err.Error(), "the table doesn't match AWS CLI 2.0.1") {

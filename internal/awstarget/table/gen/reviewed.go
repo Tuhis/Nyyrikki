@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
 )
 
@@ -14,7 +14,7 @@ import (
 type reviewed struct {
 	args    map[string]*argReview    // "service command --arg"; "*" for service or command
 	ops     map[string]*opReview     // "service:Operation"
-	outputs map[string]*outputReview // "service:Name"
+	outputs map[string]*outputReview // "service:Shape.Member"
 	secrets map[string]*nameReview   // "Name", or "service:Name" for one service
 }
 
@@ -34,12 +34,15 @@ type opReview struct {
 	used  bool
 }
 
-// outputReview is a name in results that is no reason to refuse, in the
-// given number of operations. One more operation needs another look.
+// opSetSyntax matches what opSet returns.
+var opSetSyntax = regexp.MustCompile(`^[1-9][0-9]*:[0-9a-f]{8}$`)
+
+// outputReview is a name in results that is no reason to refuse, in one set
+// of operations (see opSet). Another operation needs another look.
 type outputReview struct {
-	count int
-	line  string
-	ops   map[string]bool
+	set  string
+	line string
+	ops  map[string]bool
 }
 
 type nameReview struct {
@@ -105,17 +108,13 @@ func readReviewed(dir string) (*reviewed, error) {
 		return nil, err
 	}
 	err = readList(filepath.Join(dir, "outputs.txt"), func(line string, f []string) error {
-		if len(f) < 3 || strings.Count(f[0], ":") != 1 {
-			return fmt.Errorf("want: service:Name operations reason")
-		}
-		n, err := strconv.Atoi(f[1])
-		if err != nil {
-			return fmt.Errorf("not a number of operations: %q", f[1])
+		if len(f) < 3 || strings.Count(f[0], ":") != 1 || !opSetSyntax.MatchString(f[1]) {
+			return fmt.Errorf("want: service:Name operations:hash reason")
 		}
 		if r.outputs[f[0]] != nil {
 			return fmt.Errorf("a second entry for %s", f[0])
 		}
-		r.outputs[f[0]] = &outputReview{count: n, line: line, ops: map[string]bool{}}
+		r.outputs[f[0]] = &outputReview{set: f[1], line: line, ops: map[string]bool{}}
 		return nil
 	})
 	if err != nil {

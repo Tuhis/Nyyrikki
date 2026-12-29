@@ -39,6 +39,7 @@ apigateway:GetApiKeys credentials
 apigateway:GetUsagePlanKey credentials
 apigateway:GetUsagePlanKeys credentials
 apigateway:UpdateApiKey credentials
+appmonetization:CreateAppPaymentRegistration credentials
 appmonetization:CreateBillingPortalSession credentials
 appmonetization:CreateOneTimeCheckoutSession credentials
 appmonetization:CreateSubscriptionCheckoutSession credentials
@@ -92,6 +93,7 @@ coda-access:IssueGrantContext credentials
 codeartifact:GetAuthorizationToken credentials
 codebuild:CreateWebhook credentials
 codebuild:StartSandboxConnection credentials
+codebuild:UpdateProject credentials
 codebuild:UpdateWebhook credentials
 codecatalyst:CreateAccessToken credentials
 codecatalyst:StartDevEnvironmentSession credentials
@@ -356,31 +358,30 @@ logs:StartLiveTail cli-code draws on a terminal
 ssm:StartSession cli-code starts the session-manager-plugin
 sso:Logout cli-code deletes local files
 
-appmesh:CreateVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:CreateVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:DeleteVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:DeleteVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:DescribeVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:DescribeVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:UpdateVirtualGateway allow privateKey privateKey is a file path in the mesh's proxy
-appmesh:UpdateVirtualNode allow privateKey privateKey is a file path in the mesh's proxy
+appmesh:CreateVirtualGateway allow VirtualGatewayListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:CreateVirtualNode allow ListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:DeleteVirtualGateway allow VirtualGatewayListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:DeleteVirtualNode allow ListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:DescribeVirtualGateway allow VirtualGatewayListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:DescribeVirtualNode allow ListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:UpdateVirtualGateway allow VirtualGatewayListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
+appmesh:UpdateVirtualNode allow ListenerTlsFileCertificate.privateKey privateKey is a file path in the mesh's proxy
 cloudextensions:GetProfile allow SecretKey.literal the secret key is masked
 cloudextensions:GetProfileEntry allow SecretKey.literal the secret key is masked
-codebuild:BatchGetProjects allow secret the project's own webhook secret; the service returns it only when the webhook is made
-codebuild:CreateProject allow secret the project's own webhook secret; the service returns it only when the webhook is made
-codebuild:UpdateProject allow secret the project's own webhook secret; the service returns it only when the webhook is made
-cognito-idp:ListUserPoolClientSecrets allow ClientSecretValue the service never fills in ClientSecretValue here
-cognito-sync:ListRecords allow SyncSessionToken SyncSessionToken continues a sync; it signs nothing in
-eks:CreateCluster allow activationCode the service shows it only in register-cluster's result
-eks:DeleteCluster allow activationCode the service shows it only in register-cluster's result
-eks:DeregisterCluster allow activationCode the service shows it only in register-cluster's result
-eks:DescribeCluster allow activationCode the service shows it only in register-cluster's result
-iot:CreateTopicRuleDestination allow secretKey secretKey names a key inside a secret
-iot:GetTopicRuleDestination allow secretKey secretKey names a key inside a secret
-iot:ListTopicRuleDestinations allow secretKey secretKey names a key inside a secret
-iotwireless:AssociateAwsAccountWithPartnerAccount allow AppServerPrivateKey only a private key the request itself gave
-payment-cryptography:ExportKey allow KeyMaterial the key is wrapped with another one
-taxsettings:GetTaxRegistration allow taxDocumentAccessToken taxDocumentAccessToken locates a document
-taxsettings:ListTaxRegistrations allow taxDocumentAccessToken taxDocumentAccessToken locates a document
-wafv2:CreateAPIKey allow APIKey the API key goes into a public web page
-wafv2:ListAPIKeys allow APIKey the API key goes into a public web page
+codebuild:BatchGetProjects allow Webhook.secret never returned here, as measured (docs/11 M20)
+codebuild:CreateProject allow Webhook.secret a new project has no webhook yet
+cognito-idp:ListUserPoolClientSecrets allow ClientSecretDescriptorType.ClientSecretValue the service never fills in ClientSecretValue here
+cognito-sync:ListRecords allow ListRecordsResponse.SyncSessionToken SyncSessionToken continues a sync; it signs nothing in
+eks:CreateCluster allow ConnectorConfigResponse.activationCode a cluster that EKS runs has no connector
+eks:DeleteCluster allow ConnectorConfigResponse.activationCode only register-cluster's result has it (docs/11 M20)
+eks:DeregisterCluster allow ConnectorConfigResponse.activationCode only register-cluster's result has it (docs/11 M20)
+eks:DescribeCluster allow ConnectorConfigResponse.activationCode only register-cluster's result has it (docs/11 M20)
+iot:CreateTopicRuleDestination allow InfluxDBDestinationProperties.secretKey secretKey names a key inside a secret
+iot:GetTopicRuleDestination allow InfluxDBDestinationProperties.secretKey secretKey names a key inside a secret
+iot:ListTopicRuleDestinations allow InfluxDBDestinationSummary.secretKey secretKey names a key inside a secret
+iotwireless:AssociateAwsAccountWithPartnerAccount allow SidewalkAccountInfo.AppServerPrivateKey only a private key the request itself gave
+payment-cryptography:ExportKey allow WrappedKey.KeyMaterial the key is wrapped with another one
+taxsettings:GetTaxRegistration allow TaxDocumentMetadata.taxDocumentAccessToken taxDocumentAccessToken locates a document
+taxsettings:ListTaxRegistrations allow TaxDocumentMetadata.taxDocumentAccessToken taxDocumentAccessToken locates a document
+wafv2:CreateAPIKey allow CreateAPIKeyResponse.APIKey the API key goes into a public web page
+wafv2:ListAPIKeys allow APIKeySummary.APIKey the API key goes into a public web page
