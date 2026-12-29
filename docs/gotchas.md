@@ -366,7 +366,9 @@ the doc.
 - **The AWS CLI reads files from more than `file://`**: shorthand values
   take `key@=file://…`, and streaming parameters such as `s3api
   put-object --body` take a bare path. `file:///proc/self/environ` puts
-  its own credentials in the request.
+  its own credentials in the request. Shorthand that arrives through
+  `file:///dev/stdin` is parsed the same way, so checking the arguments
+  isn't enough.
   ([docs/11](11-aws-target.md) M5–M7)
 - **The AWS CLI's `/dev/stdin` needs a regular file.** `--cli-input-json
   file:///dev/stdin` and `--body /dev/stdin` fail when stdin is a pipe.
