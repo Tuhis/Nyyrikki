@@ -79,7 +79,7 @@ func New(d Deps) *Server {
 			"Call list_targets first; its 'type' says how run reads 'args'. run waits for approval. " +
 			"elevate asks for a window of up to 30 minutes; pass its handle as 'elevation' to run without asking again.",
 	})
-	s.mcp.AddReceivingMiddleware(onlyTools)
+	s.mcp.AddReceivingMiddleware(onlyTools, endsWithRequest)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name:        api.ToolListTargets,
 		Description: "List the target systems this agent may ask for. Needs no approval.",
@@ -127,6 +127,28 @@ func onlyTools(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
+// httpContext is the key of the HTTP request's own context.
+type httpContext struct{}
+
+// endsWithRequest ends a call's context when the HTTP request that carries
+// it ends, so that a client that went away withdraws the approval it waits
+// for (docs/02 D7). The SDK passes on the request's values but not its end:
+// its PropagateRequestCancellation only does that for protocol versions
+// from 2026-07-28 on. Without sessions, a call is always one POST, whose
+// response nobody else can fetch.
+func endsWithRequest(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		r, ok := ctx.Value(httpContext{}).(context.Context)
+		if !ok {
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "the call has no HTTP request"}
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(r, cancel)()
+		return next(ctx, method, req)
+	}
+}
+
 // Handler returns the Streamable HTTP handler, stateless (docs/01 D5).
 // It must sit behind the authentication middleware, which puts the
 // principal in the request context.
@@ -140,7 +162,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		h.ServeHTTP(w, r)
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), httpContext{}, r.Context())))
 	})
 }
 

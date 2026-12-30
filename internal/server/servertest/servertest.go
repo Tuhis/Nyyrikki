@@ -242,9 +242,8 @@ func (e *Env) Stopped() bool {
 // URL returns nyyrikkid's canonical URL.
 func (e *Env) URL() string { return e.Config.Server.CanonicalURL }
 
-// Approve waits for the n-th prompt (1-based) and taps button on it as the
-// approver.
-func (e *Env) Tap(t *testing.T, n int, button string) telegramtest.Message {
+// WaitPrompt waits until the n-th prompt (1-based) can be answered.
+func (e *Env) WaitPrompt(t *testing.T, n int) telegramtest.Message {
 	t.Helper()
 	msgs := e.Telegram.WaitSent(t, n)
 	m := msgs[n-1]
@@ -252,6 +251,14 @@ func (e *Env) Tap(t *testing.T, n int, button string) telegramtest.Message {
 	// returns; a tap before that is rejected (fail closed). Wait for it.
 	e.Telegram.Wait(t, "prompt stored", func() bool { return e.promptStored(m.MessageID) })
 	cur, _ := e.Telegram.Message(m.ChatID, m.MessageID)
+	return cur
+}
+
+// Tap waits for the n-th prompt (1-based) and taps button on it as the
+// approver.
+func (e *Env) Tap(t *testing.T, n int, button string) telegramtest.Message {
+	t.Helper()
+	cur := e.WaitPrompt(t, n)
 	a := e.Telegram.WaitAnswer(t, e.Telegram.Tap(t, cur, button, ApproverID))
 	t.Logf("tap %q on prompt %d answered %+v", button, n, a)
 	if a.Text == "No longer valid" {
