@@ -56,6 +56,8 @@ func stub(args []string) int {
 		fmt.Fprintln(os.Stderr, "to stderr") // with coverage, Go adds a line of its own
 		n, _ := strconv.Atoi(args[1])
 		return n
+	case "count":
+		fmt.Println(len(args)-1, len(strings.Join(args[1:], "")))
 	case "die":
 		unix.Kill(os.Getpid(), unix.SIGTERM)
 		time.Sleep(time.Minute)
@@ -236,6 +238,14 @@ func TestRun(t *testing.T) {
 	big := strings.Repeat("0123456789", 20000)
 	if out, _, code, err := h.try(t.Context(), big, "copy"); out != big || code != 0 || err != nil {
 		t.Errorf("copy: %d bytes %.200q %d %v", len(out), out, code, err)
+	}
+	// More arguments than fit in one: Linux allows 128 KiB each.
+	args := []string{"count"}
+	for range 100 {
+		args = append(args, strings.Repeat("<", 8000))
+	}
+	if out, _, _, err := h.try(t.Context(), "", args...); out != "100 800000\n" || err != nil {
+		t.Errorf("large arguments: %q %v", out, err)
 	}
 	if out, _, _, err := h.try(t.Context(), "", "copy"); out != "" || err != nil {
 		t.Errorf("empty stdin: %q %v", out, err)

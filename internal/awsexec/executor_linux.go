@@ -308,12 +308,11 @@ func (e *Executor) run(ctx context.Context, r Request, stdout, stderr io.Writer)
 
 	spec := e.spec
 	spec.Program, spec.CLI, spec.Dir = filepath.Join(e.CLI, "aws"), e.CLI, dir
-	spec.Argv = append([]string{spec.Program}, r.Argv...)
 	arg, err := json.Marshal(spec)
 	if err != nil {
 		return failed(DetailStart, "spec", err)
 	}
-	cmd := exec.CommandContext(ctx, "/proc/self/exe", sandboxCommand, string(arg)) //nolint:gosec // this program
+	cmd := exec.CommandContext(ctx, "/proc/self/exe", append([]string{sandboxCommand, string(arg)}, r.Argv...)...) //nolint:gosec // this program
 	cmd.Dir = dir
 	cmd.Env = append(childEnv(e.CLI, dir, r), e.extraEnv...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr

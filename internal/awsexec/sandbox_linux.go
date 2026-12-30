@@ -22,9 +22,7 @@ const sandboxCommand = "aws-sandbox"
 const statusFD = 3
 
 type sandboxSpec struct {
-	// Program is run with Argv, which includes its own name.
-	Program string   `json:"program"`
-	Argv    []string `json:"argv"`
+	Program string `json:"program"`
 	// Dir is the run's own directory, the only one it can write to.
 	Dir string `json:"dir"`
 	// CLI is the directory the CLI is in.
@@ -37,8 +35,10 @@ type sandboxSpec struct {
 	MaxABI int `json:"max_abi,omitempty"`
 }
 
-// SandboxMain is the child: it reads its spec from its only argument,
-// confines itself and executes the CLI. It returns only if that failed.
+// SandboxMain is the child: it reads its spec from its first argument,
+// confines itself and executes the CLI with the others. They aren't in the
+// spec, because Linux limits each argument to 128 KiB. It returns only if
+// that failed.
 func SandboxMain(args []string) int {
 	status := os.NewFile(statusFD, "status")
 	if err := sandbox(args); err != nil && status != nil {
@@ -49,8 +49,8 @@ func SandboxMain(args []string) int {
 
 func sandbox(args []string) error {
 	unix.CloseOnExec(statusFD)
-	if len(args) != 1 {
-		return errors.New("want one argument")
+	if len(args) == 0 {
+		return errors.New("no spec")
 	}
 	var s sandboxSpec
 	if err := json.Unmarshal([]byte(args[0]), &s); err != nil {
@@ -66,7 +66,7 @@ func sandbox(args []string) error {
 	if err := confine(s); err != nil {
 		return err
 	}
-	if err := syscall.Exec(s.Program, s.Argv, os.Environ()); err != nil { //nolint:gosec // the executor's own spec
+	if err := syscall.Exec(s.Program, append([]string{s.Program}, args[1:]...), os.Environ()); err != nil { //nolint:gosec // the executor's own spec
 		return fmt.Errorf("exec: %w", err)
 	}
 	return nil
