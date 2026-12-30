@@ -34,7 +34,7 @@ description: Install the latest patch of a Go version, with modules from the run
 
 inputs:
   go-version:
-    description: A minor version and .x, e.g. 1.26.x.
+    description: A minor version and .x, e.g. 1.27.x.
     required: true
   shared-build-cache:
     description: >-

@@ -30,10 +30,11 @@ env:
 # it falls back to ubuntu-latest.
 jobs:
   build:
-    # docs/01 G3: static binaries on both supported Go majors.
+    # docs/01 G3: static binaries on every supported Go major from the floor
+    # up. The check's name, build (1.27.x), is in main's ruleset.
     strategy:
       matrix:
-        go: ["1.26.x", "1.27.x"]
+        go: ["1.27.x"]
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
