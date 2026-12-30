@@ -4,13 +4,16 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Tuhis/Nyyrikki/internal/approval"
 	"github.com/Tuhis/Nyyrikki/internal/audit"
+	"github.com/Tuhis/Nyyrikki/internal/authn"
 	"github.com/Tuhis/Nyyrikki/internal/codes"
 	"github.com/Tuhis/Nyyrikki/internal/config"
+	"github.com/Tuhis/Nyyrikki/internal/decision/internal/grant"
 	"github.com/Tuhis/Nyyrikki/internal/store"
 )
 
@@ -180,5 +183,73 @@ func TestAbandonedApprovedElevationEnded(t *testing.T) {
 	p.mu.Unlock()
 	if n != 0 || live != 0 {
 		t.Fatalf("leaked %d handles, %d live elevations", n, live)
+	}
+}
+
+// lateEnd is an elevation's context whose end has begun, but hasn't reached
+// what derives from it.
+type lateEnd struct {
+	context.Context
+	ended atomic.Bool
+}
+
+func (c *lateEnd) Err() error {
+	if c.ended.Load() {
+		return context.Canceled
+	}
+	return c.Context.Err()
+}
+
+// A grant knows that its elevation has ended before its own context does:
+// contexts are cancelled one after another (docs/11 D15).
+func TestGrantSeesElevationEnd(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	w, _ := audit.NewWriter(ctx, db, io.Discard, time.Now)
+	p, err := New(ctx, Config{Config: config.Defaults(), DB: db, Audit: w, Asker: nopAsker{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	id := "apr_test"
+	if _, err := db.Exec(`INSERT INTO approvals (id, kind, state, human, agent_key, approver_id, targets, duration_ms, created_ms, expires_ms)
+		VALUES (?, 'elevation', 'pending', 'owner', 'k', 1, '["prod"]', 600000, ?, ?)`, id, time.Now().UnixMilli(), time.Now().Add(time.Minute).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.waiters[id] = make(chan string, 1)
+	p.mu.Unlock()
+	if ok, err := p.approveElevation(id); !ok || err != nil {
+		t.Fatalf("approve: %v %v", ok, err)
+	}
+	el, err := p.deliverElevation(ctx, id, audit.Record{}, []string{"prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner, arrive := context.WithCancel(ctx)
+	defer arrive()
+	late := &lateEnd{Context: inner}
+	p.mu.Lock()
+	p.elevations[el.ID].ctx = late
+	p.mu.Unlock()
+	r := RunRequest{Handle: el.Handle, Target: "prod", Principal: &authn.Principal{AgentKey: "k"}}
+	g, detail, err := p.coveredByElevation(ctx, r, &config.Human{ID: "owner"}, grant.Spec{})
+	if g == nil || err != nil {
+		t.Fatalf("not covered: %s %v", detail, err)
+	}
+	if g.Ended() {
+		t.Fatal("ended before the elevation")
+	}
+	late.ended.Store(true)
+	if g.Context().Err() != nil {
+		t.Fatal("the end has arrived already: this tests nothing")
+	}
+	time.AfterFunc(100*time.Millisecond, arrive)
+	if !g.Ended() || g.Context().Err() == nil {
+		t.Error("the grant doesn't see that its elevation ended")
 	}
 }

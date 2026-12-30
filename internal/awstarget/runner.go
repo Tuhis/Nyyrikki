@@ -263,10 +263,15 @@ func (r *Runner) slot(caller context.Context, g *decision.Grant) error {
 	if ctx.Err() == nil {
 		select {
 		case r.slots <- struct{}{}:
-			if caller.Err() == nil {
+			ended := g.Ended()
+			if !ended && caller.Err() == nil {
 				return nil
 			}
 			<-r.slots
+			if ended {
+				// The slot may be that of a run the same end cut first.
+				return c.notStarted()
+			}
 		case <-ctx.Done():
 		case <-caller.Done():
 		}
@@ -327,6 +332,9 @@ func (r *Runner) Run(caller context.Context, g *decision.Grant, req *Request, ti
 	}
 	if err != nil {
 		return nil, r.refuse(g, req, codes.KindDependencyFailed, r.stsFailure(g, err))
+	}
+	if g.Ended() {
+		return nil, r.refuse(g, req, codes.KindDecision, c.notStarted())
 	}
 	if caller.Err() != nil {
 		return nil, r.refuse(g, req, codes.KindDecision, clientGone())

@@ -809,6 +809,61 @@ func TestQueueEnds(t *testing.T) {
 	}
 }
 
+// The end of an elevation reaches its runs one after another. A run that is
+// still waiting must not start in the slot of one that was cut first.
+func TestQueueElevationEnds(t *testing.T) {
+	e := newEnv(t, func(c *RunnerConfig) { c.MaxConcurrent = 1 })
+	started, _ := block(e)
+	req := list(t)
+	elevation, end := context.WithCancel(t.Context())
+	defer end()
+	s := spec(req)
+	s.Elevation = elevation
+	// Not derived from the elevation, so that the test says when its end
+	// arrives.
+	first, second := decisiontest.Grant(t.Context(), s), decisiontest.Grant(t.Context(), s)
+	done := make(chan error, 2)
+	go func() { _, err := e.Run(t.Context(), first, req, 0); done <- err }()
+	recv(t, started)
+	calls := len(e.sts.Calls())
+	go func() { _, err := e.Run(t.Context(), second, req, 0); done <- err }()
+	time.Sleep(300 * time.Millisecond) // it waits
+	end()
+	decisiontest.End(first, decision.ErrEndedByApprover)
+	time.Sleep(300 * time.Millisecond) // the slot is free
+	decisiontest.End(second, decision.ErrEndedByApprover)
+	for range 2 {
+		want(t, <-done, codes.Expired, decision.DetailEndedByApprover)
+	}
+	if len(e.sts.Calls()) != calls || len(e.exec.Runs()) != 1 || len(e.slots) != 0 {
+		t.Errorf("%d STS calls, want %d; %d runs; %d slots taken", len(e.sts.Calls()), calls, len(e.exec.Runs()), len(e.slots))
+	}
+}
+
+// The elevation ends while a run's session is made, and the run's own end
+// arrives only later: it doesn't start.
+func TestElevationEndsDuringSTS(t *testing.T) {
+	e := newEnv(t, nil)
+	req := list(t)
+	elevation, end := context.WithCancel(t.Context())
+	defer end()
+	s := spec(req)
+	s.Elevation = elevation
+	g := decisiontest.Grant(t.Context(), s)
+	e.sts.Change = func(c awstest.Call, _ *awstest.Answer) {
+		if c.Action == "AssumeRole" {
+			end()
+			time.AfterFunc(300*time.Millisecond, func() { decisiontest.End(g, decision.ErrEndedByApprover) })
+		}
+	}
+	_, err := e.Run(t.Context(), g, req, 0)
+	want(t, err, codes.Expired, decision.DetailEndedByApprover)
+	if n := len(e.exec.Runs()); n != 0 {
+		t.Errorf("%d runs", n)
+	}
+	e.wantKinds(t, codes.KindDecision+" "+decision.DetailEndedByApprover)
+}
+
 // A Grant that doesn't cover exactly this request runs nothing.
 func TestGrantMismatch(t *testing.T) {
 	req := list(t)
