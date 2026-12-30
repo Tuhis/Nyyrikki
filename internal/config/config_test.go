@@ -37,12 +37,27 @@ func TestValid(t *testing.T) {
 	}
 }
 
+// docs/02 D7, revised 2026-12-28: an approval waits 1h by default, which
+// is also the most that can be configured.
+func TestApprovalTimeoutHour(t *testing.T) {
+	if d := Defaults().Approval.Timeout.D(); d != time.Hour {
+		t.Fatalf("default %v", d)
+	}
+	c, err := Parse([]byte(strings.Replace(valid(t), "timeout: 2m", "timeout: 1h", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Approval.Timeout.D() != time.Hour {
+		t.Fatalf("timeout %v", c.Approval.Timeout.D())
+	}
+}
+
 func TestInvalid(t *testing.T) {
 	cases := map[string][2]string{
 		"unknown field":        {"  timeout: 2m", "  timeout: 2m\n  typo: 1"},
 		"http canonical":       {"https://nyyrikki.example.com", "http://nyyrikki.example.com"},
 		"canonical with path":  {"canonical_url: https://nyyrikki.example.com", "canonical_url: https://nyyrikki.example.com/x"},
-		"timeout too long":     {"timeout: 2m", "timeout: 11m"},
+		"timeout too long":     {"timeout: 2m", "timeout: 61m"},
 		"bad duration":         {"timeout: 2m", "timeout: soon"},
 		"system user":          {"user: owner@example.com", "user: system:admin"},
 		"system:masters":       {"groups: [admins]", "groups: [system:masters]"},

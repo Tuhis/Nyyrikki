@@ -19,6 +19,7 @@ import (
 	"github.com/Tuhis/Nyyrikki/internal/api"
 	"github.com/Tuhis/Nyyrikki/internal/audit"
 	"github.com/Tuhis/Nyyrikki/internal/authn"
+	"github.com/Tuhis/Nyyrikki/internal/awstarget"
 	"github.com/Tuhis/Nyyrikki/internal/codes"
 	"github.com/Tuhis/Nyyrikki/internal/config"
 	"github.com/Tuhis/Nyyrikki/internal/decision"
@@ -71,6 +72,10 @@ func New(d Deps) *Server {
 		Capabilities: &mcp.ServerCapabilities{},
 		Instructions: "Nyyrikki runs privileged requests on target systems after a human approves them on Telegram: " +
 			"kubectl requests on Kubernetes targets, shell commands on SSH hosts, SOPS operations on files encrypted with Google Cloud KMS. " +
+			"Use it only for what you can't do with your own access: every request costs a human's attention. " +
+			"Before calling run, check whether you can make the request without Nyyrikki. " +
+			"For example, agents usually have read-only Kubernetes access, so run kubectl get, describe and logs yourself, " +
+			"and use Nyyrikki only for what your own access denies, such as apply, delete, rollout restart or exec. " +
 			"Call list_targets first; its 'type' says how run reads 'args'. run waits for approval. " +
 			"elevate asks for a window of up to 30 minutes; pass its handle as 'elevation' to run without asking again.",
 	})
@@ -347,6 +352,10 @@ func buildRequest(typ string, t *config.Target, args []string, stdin []byte, int
 		// The file is checked here, without any key (docs/10 D4): a
 		// request nobody could run never reaches the approver.
 		return sopstarget.Parse(args, stdin, interactive, t.SOPS.GCPKMS.Keys)
+	case codes.TypeAWS:
+		// Checked against the CLI's own commands, without running it
+		// (docs/11 D5).
+		return awstarget.Parse(args, stdin, interactive, t.AWS.Regions)
 	}
 	c, err := request.Parse(args, stdin, interactive)
 	if err != nil {

@@ -32,6 +32,10 @@ canaries=(
   "pinning|pinning|canary-quoted\.yml: top-level permissions grant more than read"
   "pinning|pinning|actions/canary-ext/action\.yaml: action not pinned to a SHA: actions/upload-artifact@v4"
   "pinning|pinning|canary-nodefault\.yml: no top-level 'permissions: contents: read'"
+  "aws-table-argument|aws-table|^argument the CLI added or changed: iot create-certificate-from-csr --certificate-pem-outfile"
+  "aws-table-credential|aws-table|^operation that may return a credential: sts:AssumeRole \\("
+  "aws-table-secret|aws-table|^secret-sounding name: Password \\("
+  "aws-table-stale|aws-table|the table doesn't match AWS CLI"
 )
 
 status=0
@@ -52,6 +56,16 @@ for entry in "${canaries[@]}"; do
       tmp=$(mktemp -d); tmps+=("$tmp")
       git checkout-index -a --prefix="$tmp/repo/" || { echo "FAIL: could not copy the repository"; exit 1; }
       cp -r "$dir/." "$tmp/repo/"; dir=$tmp/repo ;;
+    aws-table*)
+      # What a CLI update brings is something the reviewed lists don't have.
+      # The canary takes one entry away instead, which looks the same to the
+      # generator: a copy of the repository without the line in its file
+      # "remove" (path, then the exact line).
+      tmp=$(mktemp -d); tmps+=("$tmp")
+      git checkout-index -a --prefix="$tmp/repo/" || { echo "FAIL: could not copy the repository"; exit 1; }
+      { read -r file; IFS= read -r line; } <"$dir/remove"
+      grep -Fxq -- "$line" "$tmp/repo/$file" || { echo "FAIL: canary $c removes a line that $file doesn't have"; status=1; continue; }
+      grep -Fxv -- "$line" "$tmp/repo/$file" >"$tmp/kept"; mv "$tmp/kept" "$tmp/repo/$file"; dir=$tmp/repo ;;
   esac
   out=$(scripts/gates.sh "$gate" "$dir" 2>&1); rc=$?
   if [ $rc -eq 0 ]; then

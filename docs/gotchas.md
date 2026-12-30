@@ -206,9 +206,11 @@ the doc.
   `curl | sh` with data after the command acts on part of the data. End
   the data with a line the command checks, such as a count.
   ([docs/07](07-ssh-target.md) M23)
-- **`ssh.CertChecker` takes a certificate with no principals as valid
-  for every host or user.** `x/crypto/ssh` follows OpenSSH's old rule;
-  refuse an empty `ValidPrincipals` yourself when a name must match.
+- **`ssh.CertChecker` in `x/crypto` v0.58.0 takes a certificate with no
+  principals as valid for every host or user**, OpenSSH's old rule.
+  v0.60.0 refuses one, and its `SignCert` won't sign one. Refuse an
+  empty `ValidPrincipals` yourself when a name must match, rather than
+  rely on the library's version.
   ([docs/07](07-ssh-target.md) D8, `internal/sshtarget/hostkey.go`)
 - **Restarting logind repeatedly trips systemd's start rate limit**;
   run `systemctl reset-failed systemd-logind` before each restart. A
@@ -342,6 +344,12 @@ the doc.
   is dotenv, `secret.dotenv` is binary. And `mac_only_encrypted` can be
   set only from a `.sops.yaml`, not by a flag.
   ([docs/10](10-sops-target.md) §10, `internal/sopstarget` tests)
+- **Google's audit log holds the request reason base64-encoded**, in a
+  short binary envelope with the text in it twice, not as the text of
+  the `X-Goog-Request-Reason` header. `base64 -d | strings` reads it.
+  And Cloud KMS's Data Access logs are off until enabled: calls made
+  before that leave no entry at all.
+  ([docs/10](10-sops-target.md) M10, M11, measured 2026-11-15)
 - **Linking the SOPS library into a test binary adds about 60 MB with
   the race detector, and building a program inside a test run adds its
   whole compile to the run's disk peak.** CI's runners ran out of disk.
@@ -351,3 +359,34 @@ the doc.
 - **`go-licenses save` copies an MPL-2.0 module's whole source**, not
   only its licence text: about 5 MB for SOPS and the Vault client.
   ([docs/10](10-sops-target.md) M18)
+- **The AWS CLI accepts abbreviated flags** (`--endpoint-u`), and the
+  last of a repeated flag wins silently. A deny list of flag names
+  doesn't hold. ([docs/11](11-aws-target.md) M4, M11, measured
+  2026-12-29 with 2.44.9)
+- **The AWS CLI reads files from more than `file://`**: shorthand values
+  take `key@=file://…`, and streaming parameters such as `s3api
+  put-object --body` take a bare path. `file:///proc/self/environ` puts
+  its own credentials in the request. Shorthand that arrives through
+  `file:///dev/stdin` is parsed the same way, so checking the arguments
+  isn't enough. `--body file:///dev/stdin` opens the path it finds on
+  stdin.
+  ([docs/11](11-aws-target.md) M5–M7, M21)
+- **The AWS CLI's `/dev/stdin` needs a regular file.** `--cli-input-json
+  file:///dev/stdin` and `--body /dev/stdin` fail when stdin is a pipe.
+  ([docs/11](11-aws-target.md) M10)
+- **The AWS CLI's own command list is wrong in places**
+  (`awscli/data/ac.index`): `outfile` is listed as an optional flag but
+  is a required positional, and EC2's boolean pairs are listed as taking
+  a value. ([docs/11](11-aws-target.md) M19, measured 2026-12-29 with
+  2.44.9)
+- **Some AWS CLI commands carry an API operation's name but run the CLI's
+  own code**: `ssm start-session` and `ecs execute-command` start another
+  program. The service model doesn't say so.
+  ([docs/11](11-aws-target.md) M19)
+- **Landlock's TCP rules don't cover MPTCP**, which Go's `net.Listen` uses
+  by default, so a test that listens with it passes in a sandbox that
+  forbids listening. ([docs/11](11-aws-target.md) §10, measured 2026-12-30
+  on Linux 6.18)
+- **`automountServiceAccountToken` is pod-wide**: a second container in
+  the pod gets the token too, unless it is an explicit volume mounted in
+  one container. ([docs/11](11-aws-target.md) §5.4)

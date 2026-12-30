@@ -313,6 +313,12 @@ These kinds of issue are always in scope:
   says to compare the fingerprint with what the host printed; the
   approver should be the administrator at the host, or in touch with
   them.
+- **A secret written inside the code or commands of an AWS request
+  reaches Telegram and the audit log** (docs/11 OD9, owner decision
+  2026-12-29), such as a password in the script of `ssm send-command` or
+  in EC2 user data. AWS marks those parameters as sensitive, but an
+  approver has to see what will run. Other parameters AWS marks, and
+  fields whose name sounds secret, stay hidden (docs/11 D8).
 - **On a SOPS target, Google sees Nyyrikki, not the human** (docs/10
   OD3, owner decision 2026-11-12). Cloud KMS has no impersonation, so
   every call is made by the target's service account. The human, the
@@ -379,11 +385,15 @@ These kinds of issue are always in scope:
   Helm chart), create, edit or delete releases with their assets and
   notes (including the image digest users are told to pin), and push to
   unprotected refs; release-please's can also open and edit pull
-  requests. The Claude workflows' secrets (the Claude OAuth token, the
-  telemetry client) are on the same nodes, and while one runs, the
-  Claude GitHub App token it mints can push to unprotected refs and
-  write pull request and issue comments. The Dockerfile's base images
-  and the release's BuildKit are pinned by digest, so a tampered
-  registry cache can't swap them; actions are pinned by commit SHA
-  (docs/01 D18).
+  requests. The Claude workflows run on GitHub-hosted runners, so their
+  secrets are not on these nodes. The Dockerfile's base images and the
+  release's BuildKit are pinned by digest, so a tampered registry cache
+  can't swap them; actions are pinned by commit SHA (docs/01 D18). The
+  volume the CI jobs share is writable by every job in the pool, a pull
+  request's included. Its Go modules are checked against `go.sum` or the
+  checksum database on each use. Its build cache can't be checked, so a
+  pull request can plant an entry that turns a later one's `build` jobs
+  green. Only those jobs use it: `main` and the release compile
+  everything themselves, and a pull request's `gates` starts from a
+  build cache only if `main` signed it (docs/01 D18).
 - **One replica.** When Nyyrikki is down, nothing privileged runs.

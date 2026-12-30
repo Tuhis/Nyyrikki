@@ -1,22 +1,14 @@
 package request
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Tuhis/Nyyrikki/internal/textsafe"
 )
 
 // redactedMarker is the form a secret-bearing value takes in the
 // approver's view and the audit record (docs/04 D14).
-func redactedMarker(v []byte) string {
-	sum := sha256.Sum256(v)
-	return fmt.Sprintf("‹redacted: %d bytes, sha256:%s›", len(v), hex.EncodeToString(sum[:])[:12])
-}
+func redactedMarker(v []byte) string { return textsafe.Redacted(v) }
 
 // redactedArgv is the canonical argv with the values of D14's flags
 // replaced. Only flags are touched: a positional is never redacted, and
@@ -107,8 +99,7 @@ func (c *Canonical) DisplayStdin() string {
 		shown, ok = redactManifests(c.stdin)
 	}
 	if !ok || !isPlainText(shown) {
-		sum := sha256.Sum256(c.stdin)
-		return fmt.Sprintf("‹binary: %d bytes, sha256:%s›", len(c.stdin), hex.EncodeToString(sum[:]))
+		return textsafe.Binary(c.stdin)
 	}
 	return string(shown)
 }
@@ -124,34 +115,5 @@ func (c *Canonical) manifestStdin() bool {
 // (docs/04 §5.2).
 func quote(s string) string { return textsafe.Quote(s) }
 
-func invisible(r rune) bool { return textsafe.Invisible(r) }
-
-const maxCombiningRun = textsafe.MaxCombiningRun
-
-func isCombining(r rune) bool { return textsafe.IsCombining(r) }
-
-// isPlainText reports whether b can be shown as text: valid UTF-8, no
-// invisible characters other than tab, newline and CR before a newline,
-// and no run of more than maxCombiningRun combining marks.
-func isPlainText(b []byte) bool {
-	if !utf8.Valid(b) {
-		return false
-	}
-	run := 0
-	for i := 0; i < len(b); {
-		r, size := utf8.DecodeRune(b[i:])
-		if isCombining(r) {
-			run++
-		} else {
-			run = 0
-		}
-		switch {
-		case r == '\n' || r == '\t':
-		case r == '\r' && bytes.HasPrefix(b[i+1:], []byte("\n")):
-		case invisible(r) || run > maxCombiningRun:
-			return false
-		}
-		i += size
-	}
-	return true
-}
+// isPlainText reports whether b can be shown as text.
+func isPlainText(b []byte) bool { return textsafe.IsPlainText(b) }

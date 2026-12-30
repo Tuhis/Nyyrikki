@@ -13,6 +13,9 @@ type Request struct {
 	StdinBytes  int    `json:"stdin_bytes,omitempty"`
 	StdinSHA256 string `json:"stdin_sha256,omitempty"`
 	Interactive bool   `json:"interactive,omitempty"`
+	// Region is the AWS region a request on an AWS target runs in, also
+	// when it names none (docs/11 D8).
+	Region string `json:"region,omitempty"`
 }
 
 // RunAs is the identity a request runs as on the target.
