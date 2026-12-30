@@ -1,0 +1,13 @@
+# Copies the modules this job downloaded to the runners' shared volume, for
+# later jobs' setup-go action to read, which has the why. A composite action
+# can't have a post step, so each job that uses setup-go ends with this one.
+# Without the volume it does nothing. It never fails the job: a module that
+# isn't saved is downloaded again. It also trims the volume.
+name: Save Go modules
+description: Copy this job's module downloads to the runners' shared volume; a no-op where it isn't mounted.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: $GITHUB_ACTION_PATH/save.sh /mnt/ci-cache || echo "::warning::Go modules not saved to the shared volume"

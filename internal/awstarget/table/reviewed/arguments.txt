@@ -1,0 +1,200 @@
+# Arguments the CLI's own code added, renamed or changed (docs/11 D5, D6).
+# The models say nothing about them, so each was read in the CLI's source
+# (awscli/customizations at the pinned version's tag).
+#
+#   service command --argument class [member...] [nargs=N]
+#
+# class   value   an ordinary value; the CLI opens no file named by it
+#         fields  a string the CLI's code reads as JSON or key=value; the
+#                 values of its secret-sounding keys aren't shown
+#         secret  an ordinary value, but never shown
+#         refuse  not allowed
+#         stdin   a bare path that is read
+#         stdout  a bare path that is written, given without a flag
+# member  the operation's parameter it sets; it is as secret as that is
+# nargs   how many values it takes, where the CLI's index has it wrong
+#
+# "*" as the command is every command of the service, and is only for a
+# renamed parameter; "* *" is every command.
+
+# Every generated command has these. --cli-input-yaml and
+# --generate-cli-skeleton are refused everywhere (D5) and not listed.
+* * --cli-input-json value
+* * --max-items value
+* * --page-size value
+* * --starting-token value
+
+# Results with a body are written to a file.
+* * --outfile stdout
+
+# Refused: --monitor-* redraws a terminal, --priv-launch-key reads a private
+# key from a file, and the iot one changes the mode of the file it writes.
+ec2 get-password-data --priv-launch-key refuse
+ecs create-express-gateway-service --monitor-mode refuse
+ecs create-express-gateway-service --monitor-resources refuse
+ecs delete-express-gateway-service --monitor-mode refuse
+ecs delete-express-gateway-service --monitor-resources refuse
+ecs update-express-gateway-service --monitor-mode refuse
+ecs update-express-gateway-service --monitor-resources refuse
+iot create-certificate-from-csr --certificate-pem-outfile refuse
+
+# Everything else.
+apigateway create-rest-api --api-version value version
+apigatewayv2 * --api-version value Version
+clouddirectory publish-schema --schema-version value Version
+cloudfront create-distribution --default-root-object value
+cloudfront create-distribution --origin-domain-name value
+cloudfront create-invalidation --paths value
+cloudfront update-distribution --default-root-object value
+cloudsearch define-expression --expression value Expression
+cloudsearch define-expression --name value Expression
+cloudsearch define-index-field --analysis-scheme value IndexField
+cloudsearch define-index-field --default-value value IndexField
+cloudsearch define-index-field --facet-enabled value IndexField nargs=1
+cloudsearch define-index-field --highlight-enabled value IndexField nargs=1
+cloudsearch define-index-field --name value IndexField
+cloudsearch define-index-field --return-enabled value IndexField nargs=1
+cloudsearch define-index-field --search-enabled value IndexField nargs=1
+cloudsearch define-index-field --sort-enabled value IndexField nargs=1
+cloudsearch define-index-field --source-field value IndexField
+cloudsearch define-index-field --type value IndexField
+cloudsearchdomain search --search-query value query
+cloudsearchdomain suggest --suggest-query value query
+cloudwatch put-metric-data --dimensions fields
+cloudwatch put-metric-data --metric-name value
+cloudwatch put-metric-data --statistic-values value
+cloudwatch put-metric-data --storage-resolution value
+cloudwatch put-metric-data --timestamp value
+cloudwatch put-metric-data --unit value
+cloudwatch put-metric-data --value value
+codepipeline * --action-version value version
+codepipeline get-pipeline --pipeline-version value version
+configservice put-configuration-recorder --recording-group value
+context execute-sql --sql-query value query
+context get-curation-policy --curation-policy-version value version
+context get-ontology --ontology-version value version
+context search-agent-context --search-query value query
+controltower * --landing-zone-version value version
+customer-profiles * --replica-region value Region
+datapipeline activate-pipeline --parameter-values fields parameterValues
+datapipeline activate-pipeline --parameter-values-uri fields parameterValues
+datapipeline get-pipeline-definition --pipeline-version value version
+datapipeline put-pipeline-definition --parameter-objects fields parameterObjects
+datapipeline put-pipeline-definition --parameter-values fields parameterValues
+datapipeline put-pipeline-definition --parameter-values-uri fields parameterValues
+datapipeline put-pipeline-definition --pipeline-definition fields pipelineObjects
+datapipeline query-objects --objects-query value query
+deploy create-deployment --github-location value
+deploy create-deployment --s3-location value
+deploy get-application-revision --github-location value
+deploy get-application-revision --s3-location value
+deploy register-application-revision --github-location value
+deploy register-application-revision --s3-location value
+docdb copy-db-cluster-snapshot --source-region value
+docdb create-db-cluster --source-region value
+ec2 authorize-security-group-egress --cidr value
+ec2 authorize-security-group-egress --group-owner value
+ec2 authorize-security-group-egress --port value
+ec2 authorize-security-group-egress --protocol value
+ec2 authorize-security-group-egress --source-group value
+ec2 authorize-security-group-ingress --cidr value
+ec2 authorize-security-group-ingress --group-owner value
+ec2 authorize-security-group-ingress --port value
+ec2 authorize-security-group-ingress --protocol value
+ec2 authorize-security-group-ingress --source-group value
+ec2 bundle-instance --bucket value
+ec2 bundle-instance --owner-akid value
+ec2 bundle-instance --owner-sak secret
+ec2 bundle-instance --policy value
+ec2 bundle-instance --prefix value
+ec2 create-image --reboot value
+ec2 create-network-acl-entry --ingress value
+ec2 delete-network-acl-entry --ingress value
+ec2 replace-network-acl-entry --ingress value
+ec2 revoke-security-group-egress --cidr value
+ec2 revoke-security-group-egress --group-owner value
+ec2 revoke-security-group-egress --port value
+ec2 revoke-security-group-egress --protocol value
+ec2 revoke-security-group-egress --source-group value
+ec2 revoke-security-group-ingress --cidr value
+ec2 revoke-security-group-ingress --group-owner value
+ec2 revoke-security-group-ingress --port value
+ec2 revoke-security-group-ingress --protocol value
+ec2 revoke-security-group-ingress --source-group value
+ec2 run-instances --associate-public-ip-address value
+ec2 run-instances --count value MaxCount MinCount
+ec2 run-instances --enable-api-termination value
+ec2 run-instances --no-associate-public-ip-address value
+ec2 run-instances --secondary-private-ip-address-count value
+ec2 run-instances --secondary-private-ip-addresses value nargs=*
+ecs create-daemon --disable-execute-command value
+ecs create-service --disable-execute-command value
+ecs run-task --disable-execute-command value
+ecs start-task --disable-execute-command value
+ecs update-daemon --disable-execute-command value
+ecs update-service --disable-execute-command value
+eks * --kubernetes-version value version
+emr add-tags --tags fields Tags
+emr list-clusters --active value ClusterStates
+emr list-clusters --cluster-states value ClusterStates
+emr list-clusters --failed value ClusterStates
+emr list-clusters --terminated value ClusterStates
+gamelift * --build-version value Version
+gamelift * --script-version value Version
+glue * --resource-region value Region
+kinesisanalytics add-application-output --application-output value Output
+kinesisanalyticsv2 add-application-output --application-output value Output
+lambda create-function --zip-file value
+lambda publish-layer-version --zip-file value
+lex-models * --intent-version value version
+lex-models * --slot-type-version value version
+lex-models delete-bot-version --bot-version value version
+lex-models get-export --resource-version value version
+license-manager * --grant-version value Version
+license-manager get-license --license-version value Version
+mturk list-qualification-types --types-query value Query
+neptune copy-db-cluster-snapshot --source-region value
+neptune create-db-cluster --source-region value
+opensearchmemory * --search-query value query
+pinpoint * --template-version value Version
+pinpoint get-campaign-version --campaign-version value Version
+pinpoint get-segment-version --segment-version value Version
+quicksight start-asset-bundle-import-job --asset-bundle-import-source-bytes value
+rds copy-db-cluster-snapshot --source-region value
+rds copy-db-snapshot --source-region value
+rds create-db-cluster --source-region value
+rds create-db-instance-read-replica --source-region value
+rds start-db-instance-automated-backups-replication --source-region value
+rekognition compare-faces --source-image-bytes value
+rekognition compare-faces --target-image-bytes value
+rekognition create-stream-processor --stream-processor-output value Output
+rekognition detect-custom-labels --image-bytes value
+rekognition detect-faces --image-bytes value
+rekognition detect-labels --image-bytes value
+rekognition detect-moderation-labels --image-bytes value
+rekognition detect-protective-equipment --image-bytes value
+rekognition detect-text --image-bytes value
+rekognition index-faces --image-bytes value
+rekognition recognize-celebrities --image-bytes value
+rekognition search-faces-by-image --image-bytes value
+rekognition search-users-by-image --image-bytes value
+route53 * --traffic-policy-version value Version
+route53domains view-billing --end-time value End
+route53domains view-billing --start-time value Start
+rtbfabric get-available-module-version --module-version value version
+sagemaker * --version-number value Version
+ses send-email --bcc value Source
+ses send-email --cc value Source
+ses send-email --from value Source
+ses send-email --html value Source
+ses send-email --subject value Source
+ses send-email --text value Source
+ses send-email --to value Source
+sns subscribe --notification-endpoint value Endpoint
+stepfunctions send-task-success --task-output value output
+swf register-activity-type --activity-version value version
+swf register-workflow-type --workflow-version value version
+translate import-terminology --data-file value
+translate translate-document --document-content value
+workdocs create-notification-subscription --notification-endpoint value Endpoint
+workdocs describe-users --user-query value Query

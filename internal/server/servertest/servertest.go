@@ -326,6 +326,7 @@ type APIRequest struct {
 	User         string
 	Groups       []string
 	Bearer       string
+	At           time.Time // when it arrived
 }
 
 // NewFakeAPIServer starts one.
@@ -358,7 +359,7 @@ func (f *FakeAPIServer) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.Requests = append(f.Requests, APIRequest{Method: r.Method, Path: r.URL.Path,
 		User: r.Header.Get("Impersonate-User"), Groups: r.Header.Values("Impersonate-Group"),
-		Bearer: strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")})
+		Bearer: strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), At: time.Now()})
 	minor := f.Version
 	name := strings.TrimPrefix(r.URL.Path, "/api/v1/namespaces/shop/pods/")
 	gone := f.deleted[name]
