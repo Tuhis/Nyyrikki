@@ -24,6 +24,24 @@
 {{- $t := dict "name" .name "description" (.description | default "") "humans" (list $.Values.human.id) "sops" $s -}}
 {{- if .clients }}{{- $_ := set $t "clients" .clients -}}{{- end -}}
 {{- $targets = append $targets $t -}}
+{{- else if .aws -}}
+{{- /* An AWS target (docs/11 §5.4): one account, the human's role in it, and what Nyyrikki starts from, a base role or an access key's Secret. */ -}}
+{{- $a := .aws -}}
+{{- if not (kindIs "string" $a.accountID) }}{{ fail (printf "targets[%s].aws.accountID is required, in quotes" .name) }}{{ end -}}
+{{- if eq (empty $a.baseRoleARN) (empty $a.secretName) }}{{ fail (printf "targets[%s].aws needs exactly one of baseRoleARN and secretName" .name) }}{{ end -}}
+{{- $cred := dict -}}
+{{- if $a.baseRoleARN -}}
+{{- $_ := set $cred "web_identity" (dict "role_arn" $a.baseRoleARN "token_file" "/var/run/secrets/nyyrikki/aws/token") -}}
+{{- else -}}
+{{- $_ := set $cred "access_key_file" (printf "/etc/nyyrikki/aws/%s/credentials.json" .name) -}}
+{{- end -}}
+{{- $s := dict "account_id" $a.accountID
+  "regions" (required (printf "targets[%s].aws.regions is required" .name) $a.regions)
+  "human_roles" (dict $.Values.human.id (required (printf "targets[%s].aws.roleARN is required" .name) $a.roleARN))
+  "credentials" $cred -}}
+{{- $t := dict "name" .name "description" (.description | default "") "humans" (list $.Values.human.id) "aws" $s -}}
+{{- if .clients }}{{- $_ := set $t "clients" .clients -}}{{- end -}}
+{{- $targets = append $targets $t -}}
 {{- else -}}
 {{- $k := dict -}}
 {{- if .inCluster -}}{{- $_ := set $k "in_cluster" true -}}
@@ -60,6 +78,9 @@
   "groups" (.Values.groups | default list)
   "telegram" (dict "bot_token_file" "/etc/nyyrikki/telegram/bot-token" "api_url" .Values.telegram.apiURL)
 -}}
+{{- if eq (include "nyyrikki.hasAWS" .) "true" -}}
+{{- $_ := set $cfg "aws" (dict "executor_socket" "/run/nyyrikki-aws/executor.sock" "max_concurrent" (int .Values.aws.maxConcurrent)) -}}
+{{- end -}}
 {{- if eq (include "nyyrikki.hasSSH" .) "true" -}}
 {{- if not .Values.ssh.sourceAddresses }}{{ fail "ssh.sourceAddresses is required with an SSH target" }}{{ end -}}
 {{- /* The CA Secret is mounted whole at /etc/nyyrikki/ssh (docs/08 D1, D14); a key it lacks is a missing file, which is that feature absent. */ -}}

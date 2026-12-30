@@ -110,15 +110,32 @@ jobs:
           # which there is only VERSION.
           sbom: true
           provenance: mode=max
-      - name: Sign and verify the image
+      # The container that runs the AWS CLI (docs/11 D3), of the same
+      # version: the chart deploys both.
+      - id: executor
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: aws-executor
+          push: true
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ needs.release-please.outputs.version }}
+          tags: ghcr.io/tuhis/nyyrikki-aws-executor:${{ needs.release-please.outputs.version }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          sbom: true
+          provenance: mode=max
+      - name: Sign and verify the images
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
+          EXECUTOR_DIGEST: ${{ steps.executor.outputs.digest }}
         run: |
-          # Fail closed: never sign or publish a reference without a digest.
-          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no image digest: '$DIGEST'"; exit 1; }
-          cosign sign --yes "ghcr.io/tuhis/nyyrikki@$DIGEST"
-          cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
-            "ghcr.io/tuhis/nyyrikki@$DIGEST" > /dev/null
+          for ref in "nyyrikki@$DIGEST" "nyyrikki-aws-executor@$EXECUTOR_DIGEST"; do
+            # Fail closed: never sign or publish a reference without a digest.
+            [[ $ref =~ ^[a-z-]+@sha256:[0-9a-f]{64}$ ]] || { echo "no image digest: '$ref'"; exit 1; }
+            cosign sign --yes "ghcr.io/tuhis/$ref"
+            cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
+              "ghcr.io/tuhis/$ref" > /dev/null
+          done
       - id: chart
         name: CLI binaries and chart, the OCI chart signed and verified
         env:
@@ -146,14 +163,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.image.outputs.digest }}
+          EXECUTOR_DIGEST: ${{ steps.executor.outputs.digest }}
           CHART_DIGEST: ${{ steps.chart.outputs.digest }}
         run: |
           [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no image digest: '$DIGEST'"; exit 1; }
+          [[ $EXECUTOR_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no executor image digest: '$EXECUTOR_DIGEST'"; exit 1; }
           [[ $CHART_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no chart digest: '$CHART_DIGEST'"; exit 1; }
           # The image digest, so the chart's image.digest can be pinned
           # (docs/06 D6). Line 1: the full reference; line 2: the value for
           # image.digest.
           printf 'ghcr.io/tuhis/nyyrikki:%s@%s\n%s\n' "$VERSION" "$DIGEST" "$DIGEST" > dist/IMAGE
+          # The same for the chart's aws.executor.image.digest.
+          printf 'ghcr.io/tuhis/nyyrikki-aws-executor:%s@%s\n%s\n' "$VERSION" "$EXECUTOR_DIGEST" "$EXECUTOR_DIGEST" > dist/IMAGE-AWS-EXECUTOR
           # The checksum of the SSH host setup script's body, byte for byte
           # what nyyrikkid serves before the data lines, for an administrator
           # to compare with (docs/07 D16, §5.7). Only the checksum: the
@@ -171,11 +192,12 @@ jobs:
           gh release upload "$TAG" dist/* --clobber
           # Idempotent on re-run: replace any earlier lines of ours.
           body=$(gh release view "$TAG" --json body --jq .body)
-          printf '%s\n' "$body" | grep -v -e '^Image: ' -e '^Chart: ' -e '^SSH host setup script: ' -e '^Signed key-less ' > notes.md || true
+          printf '%s\n' "$body" | grep -v -e '^Image: ' -e '^AWS executor image: ' -e '^Chart: ' -e '^SSH host setup script: ' -e '^Signed key-less ' > notes.md || true
           {
             printf '\nImage: `ghcr.io/tuhis/nyyrikki:%s@%s` (set `image.digest` to `%s`)\n' "$VERSION" "$DIGEST" "$DIGEST"
+            printf '\nAWS executor image: `ghcr.io/tuhis/nyyrikki-aws-executor:%s@%s` (for AWS targets; set `aws.executor.image.digest` to `%s`)\n' "$VERSION" "$EXECUTOR_DIGEST" "$EXECUTOR_DIGEST"
             printf '\nChart: `oci://ghcr.io/tuhis/charts/nyyrikki` version `%s`, digest `%s`\n' "$VERSION" "$CHART_DIGEST"
             printf '\nSSH host setup script: body sha256 `%s` (docs/setup/ssh-hosts.md)\n' "$SETUP_SHA"
-            printf '\nSigned key-less with cosign: the image, the chart and `SHA256SUMS` (`SHA256SUMS.sigstore.json`). To verify, see docs/setup/install.md, "Verifying a release".\n'
+            printf '\nSigned key-less with cosign: the images, the chart and `SHA256SUMS` (`SHA256SUMS.sigstore.json`). To verify, see docs/setup/install.md, "Verifying a release".\n'
           } >> notes.md
           gh release edit "$TAG" --notes-file notes.md

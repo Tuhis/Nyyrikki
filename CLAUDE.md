@@ -170,7 +170,9 @@ of order, however small.
   can, approved one-off or covered by an elevation, is an accepted risk (owner decision 2026-10-27,
   `docs/04` OD3, SECURITY.md).
   Issued credentials are scoped as narrowly and live as briefly as works,
-  and they are revoked on every path.
+  and they are revoked on every path. An AWS session can't be revoked:
+  it may stay valid until it expires, never leaving Nyyrikki (owner
+  decision 2026-12-29, `docs/11` OD3).
 - **The target sees the real user.** Wherever the target can impersonate
   or delegate, requests run as the human the agent is bound to. That also
   caps an elevation's blast radius at that human's own permissions. Who to

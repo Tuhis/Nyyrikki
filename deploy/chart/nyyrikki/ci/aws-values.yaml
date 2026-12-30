@@ -1,0 +1,17 @@
+# Used with test-values.yaml by the chart gate: AWS targets of both kinds, so
+# the executor container and its volumes are rendered and validated too.
+targets:
+  - name: this-cluster
+    inCluster: true
+  - name: aws-prod
+    aws:
+      accountID: "123456789012"
+      regions: [eu-north-1, us-east-1]
+      roleARN: arn:aws:iam::123456789012:role/nyyrikki-owner
+      baseRoleARN: arn:aws:iam::123456789012:role/nyyrikki-base
+  - name: aws-lab
+    aws:
+      accountID: "210987654321"
+      regions: [eu-north-1]
+      roleARN: arn:aws:iam::210987654321:role/nyyrikki-owner
+      secretName: nyyrikki-aws-lab
