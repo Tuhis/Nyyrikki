@@ -157,7 +157,7 @@ run "boundary" {
   assert {
     condition = (
       toset(jsondecode(aws_iam_policy.boundary.policy).Statement[0].NotAction) == toset([
-        "account:*", "account-access:*", "cloudformation:*", "iam:*", "identity-sync:*", "identitystore:*",
+        "account:*", "account-access:*", "cloudformation:*", "coda:*", "coda-access:*", "iam:*", "identity-sync:*", "identitystore:*",
       "organizations:*", "rolesanywhere:*", "signin:*", "sso:*", "sso-directory:*", "sso-oauth:*", "sts:*"]) &&
       jsondecode(aws_iam_policy.boundary.policy).Statement[0].Effect == "Allow"
     )
@@ -166,7 +166,7 @@ run "boundary" {
   # Only reads of those services: nothing that writes, and no iam:PassRole.
   assert {
     condition = alltrue([for a in jsondecode(aws_iam_policy.boundary.policy).Statement[1].Action : can(regex(
-      "^(iam:(Generate|Get|List|Simulate)|cloudformation:Detect|(account|cloudformation|identitystore|organizations|rolesanywhere|sso):(Describe|Get|List))\\*$|^cloudformation:ValidateTemplate$|^sts:(DecodeAuthorizationMessage|GetAccessKeyInfo|GetCallerIdentity)$", a
+      "^(iam:(Generate|Get|List|Simulate)|cloudformation:Detect|coda:(Get|List)|(account|cloudformation|identitystore|organizations|rolesanywhere|sso):(Describe|Get|List))\\*$|^cloudformation:ValidateTemplate$|^sts:(DecodeAuthorizationMessage|GetAccessKeyInfo|GetCallerIdentity)$", a
     ))])
     error_message = "The boundary allows more than reading of a service that gives out access."
   }
@@ -174,8 +174,15 @@ run "boundary" {
     condition = jsondecode(aws_iam_policy.boundary.policy).Statement[2] == {
       Sid    = "NoOtherSessions"
       Effect = "Deny"
-      Action = ["signin:AuthorizeOAuth2Access", "signin:Create*Token", "sso-oauth:CreateToken*",
-      "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials"]
+      Action = [
+        "signin:AuthorizeOAuth2Access", "signin:Create*Token", "sso-oauth:CreateToken*", "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials",
+        "bedrock-agentcore:GetResource*Token", "bedrock-agentcore:GetResourceApiKey", "bedrock-agentcore:GetWorkloadAccessToken*",
+        "cloudwatch:AssumeAccessProfile", "cloudwatch:GetSpaceCredentials*",
+        "cognito-identity:GetCredentialsForIdentity", "cognito-identity:GetOpenIdToken*",
+        "credentialbroker:GetApiKey", "credentialbroker:GetOAuthToken", "credentialbroker:StartOAuthSession",
+        "datazone:GetDomainExecutionRoleCredentials", "datazone:GetEnvironmentCredentials", "datazone:GetIamPortalLoginUrl",
+        "deadline:Assume*", "eks-auth:AssumeRoleForPodIdentity", "lakeformation:GetTemporary*", "s3:GetDataAccess", "ssm:GetAccessToken",
+      ]
       Resource = "*"
     }
     error_message = "The boundary must deny making other sessions."
@@ -189,7 +196,7 @@ run "cloudformation_changes" {
   }
   assert {
     condition = toset(jsondecode(aws_iam_policy.boundary.policy).Statement[0].NotAction) == toset([
-      "account:*", "account-access:*", "iam:*", "identity-sync:*", "identitystore:*",
+      "account:*", "account-access:*", "coda:*", "coda-access:*", "iam:*", "identity-sync:*", "identitystore:*",
     "organizations:*", "rolesanywhere:*", "signin:*", "sso:*", "sso-directory:*", "sso-oauth:*", "sts:*"])
     error_message = "Only CloudFormation may be added to what the boundary allows."
   }

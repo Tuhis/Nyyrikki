@@ -566,10 +566,14 @@ Nothing reaches AWS before AW4.
   `aws:PrincipalArn` condition on this role (AWS documentation,
   "Permissions boundaries for IAM entities" and "Principal").
 - **It covers more than §5.5 says**: also writes to IAM Identity Center,
-  IAM Roles Anywhere and the account's own settings, among them the root
-  user's address; every STS action that returns credentials or a token;
-  and the tokens of AWS Sign-In and Identity Center's OAuth service
-  (review of #113). They give out access as IAM does.
+  IAM Roles Anywhere, IAM's delegations to other parties (CODA) and the
+  account's own settings, among them the root user's address; every STS
+  action that returns credentials or a token; and the tokens of AWS
+  Sign-In and Identity Center's OAuth service (review of #113). They give
+  out access as IAM does. From services that do something else as well, it
+  denies the actions known to return another identity's session, such as
+  `s3:GetDataAccess`. Those are chosen from D7's list and AWS's service
+  reference, as of 2026-12-30, and new ones have to be added by hand.
 - **CloudFormation changes are blocked by default** (OD11).
 - **Consequence**: a service that needs a service-linked role fails until
   someone makes the role with their own login, and so does a stack that

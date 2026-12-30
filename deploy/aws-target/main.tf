@@ -25,8 +25,26 @@ locals {
   # sessions, and the account itself, whose root user's address can be
   # changed.
   access_services = [
-    "account:*", "account-access:*", "iam:*", "identity-sync:*", "identitystore:*", "organizations:*",
+    "account:*", "account-access:*", "coda:*", "coda-access:*", "iam:*", "identity-sync:*", "identitystore:*", "organizations:*",
     "rolesanywhere:*", "signin:*", "sso:*", "sso-directory:*", "sso-oauth:*", "sts:*",
+  ]
+
+  # What returns a session of another identity, or a token to get one or to
+  # sign in elsewhere. The services below the first line are allowed
+  # otherwise. Nyyrikki refuses the commands (docs/11 D7), and more than
+  # these: this is the second layer, and can't be complete.
+  session_actions = [
+    "signin:AuthorizeOAuth2Access", "signin:Create*Token", "sso-oauth:CreateToken*", "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials",
+    "bedrock-agentcore:GetResource*Token", "bedrock-agentcore:GetResourceApiKey", "bedrock-agentcore:GetWorkloadAccessToken*",
+    "cloudwatch:AssumeAccessProfile", "cloudwatch:GetSpaceCredentials*",
+    "cognito-identity:GetCredentialsForIdentity", "cognito-identity:GetOpenIdToken*",
+    "credentialbroker:GetApiKey", "credentialbroker:GetOAuthToken", "credentialbroker:StartOAuthSession",
+    "datazone:GetDomainExecutionRoleCredentials", "datazone:GetEnvironmentCredentials", "datazone:GetIamPortalLoginUrl",
+    "deadline:Assume*",
+    "eks-auth:AssumeRoleForPodIdentity",
+    "lakeformation:GetTemporary*",
+    "s3:GetDataAccess",
+    "ssm:GetAccessToken",
   ]
 
   # By position: a policy made in the same plan has no ARN yet.
@@ -145,6 +163,7 @@ resource "aws_iam_policy" "boundary" {
         Action = [
           "account:Get*", "account:List*",
           "cloudformation:Describe*", "cloudformation:Detect*", "cloudformation:Get*", "cloudformation:List*", "cloudformation:ValidateTemplate",
+          "coda:Get*", "coda:List*",
           "iam:Generate*", "iam:Get*", "iam:List*", "iam:Simulate*",
           "identitystore:Describe*", "identitystore:Get*", "identitystore:List*",
           "organizations:Describe*", "organizations:List*",
@@ -159,13 +178,9 @@ resource "aws_iam_policy" "boundary" {
         # another role's trust policy, gets past a boundary that leaves it
         # out if it names a session of this role, or everyone with a
         # condition on this role.
-        Sid    = "NoOtherSessions"
-        Effect = "Deny"
-        Action = [
-          "signin:AuthorizeOAuth2Access", "signin:Create*Token",
-          "sso-oauth:CreateToken*",
-          "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials",
-        ]
+        Sid      = "NoOtherSessions"
+        Effect   = "Deny"
+        Action   = local.session_actions
         Resource = "*"
       },
       ], length(var.passable_role_arns) == 0 ? [] : [

@@ -103,9 +103,14 @@ configuration, give its ARN here or attach it to
 The boundary holds even if a policy says more, `AdministratorAccess`
 included. A human's role itself can't:
 
-- **assume another role or make another session**, or get a sign-in token;
-- **write to IAM, Organizations, IAM Identity Center, IAM Roles Anywhere
-  or the account's own settings**. Reading most of them works. This also
+- **assume another role or make another session through STS**, or get a
+  token from AWS Sign-In or IAM Identity Center. Some other services hand
+  out sessions too, such as S3 Access Grants and Cognito identity pools.
+  The boundary denies the ones we know of, and Nyyrikki refuses their
+  commands, but neither list can be complete;
+- **write to IAM, Organizations, IAM Identity Center, IAM Roles Anywhere,
+  IAM's delegations to other parties (CODA) or the account's own
+  settings**. Reading most of them works. This also
   stops a service's first use in an account when it needs a
   service-linked role. Make that role with your own login;
 - **pass a role to a service**, as `lambda create-function --role` does,
