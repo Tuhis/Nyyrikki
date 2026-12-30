@@ -101,6 +101,10 @@ func validateAWSTarget(a *AWSTarget, humans []string) []error {
 		}
 	}
 	for _, h := range humans {
+		// The ID is the session's source identity, of 2 to 64 characters.
+		if len(h) < 2 {
+			bad("human %q: an ID on an aws target needs at least 2 characters", h)
+		}
 		if _, ok := a.HumanRoles[h]; !ok {
 			bad("human_roles has no role for %q", h)
 		}

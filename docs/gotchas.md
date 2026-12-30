@@ -396,3 +396,11 @@ the doc.
 - **`automountServiceAccountToken` is pod-wide**: a second container in
   the pod gets the token too, unless it is an explicit volume mounted in
   one container. ([docs/11](11-aws-target.md) §5.4)
+- **An AWS session made from another role's session lasts at most an hour**
+  (role chaining), whatever the role's own maximum is. A longer
+  `DurationSeconds` is refused, not shortened.
+  ([docs/11](11-aws-target.md) M16, read)
+- **The AWS SDK for Go reads some settings from the environment only
+  through its `config` package.** An `aws.Config` built by hand ignores
+  `AWS_ENDPOINT_URL_STS`, but its default HTTP client still takes a proxy
+  from the environment. ([docs/11](11-aws-target.md) §10)

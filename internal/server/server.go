@@ -24,6 +24,7 @@ import (
 	sshhost "github.com/Tuhis/Nyyrikki/deploy/ssh-host"
 	"github.com/Tuhis/Nyyrikki/internal/audit"
 	"github.com/Tuhis/Nyyrikki/internal/authn"
+	"github.com/Tuhis/Nyyrikki/internal/awstarget"
 	"github.com/Tuhis/Nyyrikki/internal/codes"
 	"github.com/Tuhis/Nyyrikki/internal/config"
 	"github.com/Tuhis/Nyyrikki/internal/decision"
@@ -64,6 +65,9 @@ type Options struct {
 	// SOPSTokenHTTPClient replaces the HTTP client of the SOPS runner's
 	// token exchanges (tests: a fake token endpoint).
 	SOPSTokenHTTPClient *http.Client
+	// AWSHTTPClient replaces the HTTP client of the AWS runner's STS
+	// calls (tests: a fake STS).
+	AWSHTTPClient *http.Client
 }
 
 // newSOPSRunner builds the SOPS runner from the SOPS targets (docs/10
@@ -156,16 +160,36 @@ func newSSHRunner(cfg *config.Config, keys *sshca.Keys, aw audit.Appender, log *
 	})
 }
 
-// refuseAWS keeps Nyyrikki from starting with an AWS target: nothing can
-// run a command on one yet, and nobody should be asked to approve one.
-// docs/11's AW4 replaces it with the runner.
-func refuseAWS(cfg *config.Config) error {
+// newAWSRunner builds the AWS runner from the aws block and the AWS
+// targets (docs/11 §5.4); nil when there are none.
+func newAWSRunner(cfg *config.Config, aw audit.Appender, log *slog.Logger, o Options) (*awstarget.Runner, error) {
+	targets := map[string]awstarget.Target{}
 	for _, t := range cfg.Targets {
-		if t.Type() == codes.TypeAWS {
-			return fmt.Errorf("target %s: AWS targets can't run commands in this version", t.Name)
+		if t.AWS == nil {
+			continue
 		}
+		c := awstarget.Credentials{AccessKeyFile: t.AWS.Credentials.AccessKeyFile}
+		if w := t.AWS.Credentials.WebIdentity; w != nil {
+			c.RoleARN, c.TokenFile = w.RoleARN, w.TokenFile
+		}
+		targets[t.Name] = awstarget.Target{Name: t.Name, Regions: t.AWS.Regions, HumanRoles: t.AWS.HumanRoles, Credentials: c}
 	}
-	return nil
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	return awstarget.NewRunner(awstarget.RunnerConfig{
+		Targets: targets,
+		Limits: awstarget.Limits{
+			DefaultTimeout: cfg.Run.DefaultTimeout.D(),
+			MaxTimeout:     cfg.Run.MaxTimeout.D(),
+			MaxOutput:      int64(cfg.Run.MaxOutput),
+		},
+		Socket:        cfg.AWS.ExecutorSocket,
+		MaxConcurrent: cfg.AWS.MaxConcurrent,
+		Audit:         aw,
+		Logger:        log,
+		HTTPClient:    o.AWSHTTPClient,
+	})
 }
 
 // Run starts nyyrikkid and blocks until ctx ends or a listener fails.
@@ -187,9 +211,6 @@ func Run(ctx context.Context, cfg *config.Config, o Options) error {
 		o.Executable = exe
 	}
 	log := o.Logger
-	if err := refuseAWS(cfg); err != nil {
-		return err
-	}
 
 	db, err := store.Open(ctx, filepath.Join(cfg.Server.StateDir, "nyyrikki.db"))
 	if err != nil {
@@ -308,7 +329,17 @@ func Run(ctx context.Context, cfg *config.Config, o Options) error {
 			log.Error("a sops target's Google credential is unavailable; its runs are refused until fixed", "target", name, "reason", err.Error())
 		}
 	}
-	runners := runner.Runners{Kubernetes: kubeRunner, SSH: sshRunner, SOPS: sopsRunner}
+	awsRunner, err := newAWSRunner(cfg, aw, log, o)
+	if err != nil {
+		return err
+	}
+	if awsRunner != nil {
+		// As above: only to say early what is wrong, without a call.
+		for name, err := range awsRunner.CheckCredentials() {
+			log.Error("an aws target's credential is unavailable; its runs are refused until fixed", "target", name, "reason", err.Error())
+		}
+	}
+	runners := runner.Runners{Kubernetes: kubeRunner, SSH: sshRunner, SOPS: sopsRunner, AWS: awsRunner}
 
 	mcpSrv := mcpserver.New(mcpserver.Deps{Config: cfg, Point: point, Runner: runners, Audit: aw, Logger: log, Version: o.Version})
 

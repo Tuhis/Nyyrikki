@@ -41,6 +41,7 @@ const usage = `usage:
   nyyrikki run [--reason TEXT] [--elevation HANDLE] [--timeout D] [-i] [-t] TARGET -- KUBECTL-ARGS...
   nyyrikki run [--reason TEXT] [--elevation HANDLE] [--timeout D] [-i] [-t] SSH-TARGET [-- COMMAND...]
   nyyrikki run [--reason TEXT] [--elevation HANDLE] [--timeout D] -i SOPS-TARGET -- SOPS-ARGS... < FILE
+  nyyrikki run [--reason TEXT] [--elevation HANDLE] [--timeout D] [-i] AWS-TARGET -- SERVICE OPERATION [FLAGS...]
 
   Use nyyrikki only for what your own access can't do: every request waits for
   a human. With read-only Kubernetes access, for example, run kubectl get,
@@ -52,6 +53,10 @@ const usage = `usage:
   decrypt [--extract PATH] [--output-type T], set PATH VALUE, unset PATH or
   encrypt --gcp-kms KEY, each with --input-type yaml|json|dotenv and
   --filename-override NAME, the file's path, shown to the approver as your claim.
+  On an aws target, the arguments are an AWS CLI command line without aws: an API
+  operation or a waiter, flags by their full names. No file can be named: send
+  the content on stdin (with -i) and write file:///dev/stdin as the flag's value,
+  or /dev/stdin where it takes a path; an output file is /dev/stdout.
   ssh is run on an SSH target only: with no command on a terminal it is
   run -t SSH-TARGET (a login shell), otherwise run SSH-TARGET -- COMMAND...
   elevate takes group names from targets too, and covers their members.

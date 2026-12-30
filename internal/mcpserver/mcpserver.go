@@ -71,7 +71,7 @@ func New(d Deps) *Server {
 		// (docs/01 D4).
 		Capabilities: &mcp.ServerCapabilities{},
 		Instructions: "Nyyrikki runs privileged requests on target systems after a human approves them on Telegram: " +
-			"kubectl requests on Kubernetes targets, shell commands on SSH hosts, SOPS operations on files encrypted with Google Cloud KMS. " +
+			"kubectl requests on Kubernetes targets, shell commands on SSH hosts, SOPS operations on files encrypted with Google Cloud KMS, AWS CLI commands on AWS accounts. " +
 			"Use it only for what you can't do with your own access: every request costs a human's attention. " +
 			"Before calling run, check whether you can make the request without Nyyrikki. " +
 			"For example, agents usually have read-only Kubernetes access, so run kubectl get, describe and logs yourself, " +
@@ -94,7 +94,12 @@ func New(d Deps) *Server {
 			"put anything the approver must read, such as a script, in the command itself, for example as a heredoc. " +
 			"On a sops target, 'args' are a sops command line without 'sops': decrypt [--extract PATH] [--output-type T], set PATH VALUE, unset PATH, " +
 			"or encrypt --gcp-kms KEY [--encrypted-regex R]; each needs --input-type (yaml, json or dotenv) and --filename-override with the file's path in your repository, " +
-			"which the approver is shown as your claim. 'stdin' is the file itself; the result comes back on stdout and nothing is written anywhere.",
+			"which the approver is shown as your claim. 'stdin' is the file itself; the result comes back on stdout and nothing is written anywhere. " +
+			"On an aws target, 'args' are an AWS CLI command line without 'aws': SERVICE OPERATION, or SERVICE wait WAITER, then flags by their full names, each once; " +
+			"write a value that starts with '-' as --flag=-value. Only API operations and waiters are offered: not 'aws s3' (use s3api) or 'aws configure', and not operations whose result is a credential. " +
+			"Of the global flags, only --region (one of the target's), --output, --query, --no-paginate, --no-cli-pager and --cli-binary-format. " +
+			"No file can be named: send the content as 'stdin' and write file:///dev/stdin as the flag's value, or /dev/stdin where the flag takes a path; " +
+			"an output file is /dev/stdout. Commands sent at the same time run in no particular order, so wait for a result that the next command needs.",
 	}, s.run)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: api.ToolElevate,
