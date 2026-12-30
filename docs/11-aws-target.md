@@ -1,8 +1,8 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
 **Status**: approved 2026-12-29 (#92), owner decisions OD1–OD9 taken the
-same day. AW1 and AW2 are implemented (§10); nothing runs an `aws`
-command yet.
+same day. AW1–AW3 are implemented (§10); nothing runs an `aws`
+command yet: Nyyrikki doesn't call the executor before AW4.
 Open: the measurements that need a real AWS account (M15–M17, M20). Status
 lives in
 [`ROADMAP.md`](../ROADMAP.md).
@@ -107,7 +107,7 @@ documentation, read the same day.
 | D1 | **An `aws` target** is one AWS account: its ID, the regions it may be used in, one role per human and the credential to start from (§5.4). `list_targets` returns `type: "aws"`. `run` and `elevate` are the same operations as for the other types; `interactive: true` is `invalid_request`. | One operation set (docs/02 D1). An account is what an approver can reason about and what a role belongs to. |
 | D2 | **Every run gets its own session of the human's role.** `nyyrikkid` calls STS with the Go SDK, already in the build through SOPS: the starting credential (OD6), then `AssumeRole` on the role configured for the `Grant`'s human, with `SourceIdentity` = the human's ID and `RoleSessionName` = `nyyrikki-<run id>`. With federation the starting credential is itself a role whose only permission is to assume the human roles. The role ARN and account in STS's answer must match the config. Nothing in the request influences any of it. | INV-05: AWS has no impersonation, but a role per human caps the request at that human's permissions, and CloudTrail names the human and the run. Two steps, because the web identity call can't set the source identity (M15). |
 | D3 | **The AWS CLI runs in a second container, the executor** (OD2), from its own image: distroless, non-root, read-only root, no capabilities, no ServiceAccount token, no Secret, no config. It holds the pinned official CLI build and `nyyrikkid`, started as `nyyrikkid aws-executor`. It listens only on a Unix socket in an in-memory volume shared with Nyyrikki's container. One connection is one run: argv, stdin, session, deadline in; stdout, stderr, exit code out. It decides nothing. | The CLI can be steered by its arguments, so it must not share a filesystem with the bot token or the target credentials. A Unix socket is not reachable from the network. |
-| D4 | **The child's environment is built from nothing**: the three session values, the region, `HOME` and `TMPDIR` in the run's own in-memory directory, `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` = `/dev/null`, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`, `AWS_CLI_AUTO_PROMPT=off`, an empty `AWS_PAGER`, `LD_LIBRARY_PATH` for the CLI's own libraries (M1), an empty `PATH`. | docs/04 D6. No profile, alias, plugin, proxy or node credential applies. |
+| D4 | **The child's environment is built from nothing**: the three session values, the region, `HOME` and `TMPDIR` in the run's own in-memory directory, `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` = `/dev/null`, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`, `AWS_CLI_AUTO_PROMPT=off`, an empty `AWS_PAGER`, `LD_LIBRARY_PATH` for the CLI's own libraries (M1), an empty `PATH`. | docs/04 D6. No profile, alias, plugin, proxy or node credential applies. *Revised 2026-12-30 (AW3)*: also `LANG=C.UTF-8`, so that the CLI reads its arguments as UTF-8. |
 | D5 | **A strict parser of Nyyrikki's own checks the arguments against a table generated from the same CLI build** (M3). `args` is `<service> <operation>` (or `<service> wait <waiter>`), then flags. Refused as `invalid_request`: a command that isn't a modelled API operation or waiter; a flag that isn't in the command's table by its **exact full name** (M4); a flag given twice (M11); a value count that doesn't fit the flag; a value starting with `-`, unless written `--flag=-value`; any stray positional. Of the CLI's global flags only `--region`, `--output`, `--query`, `--no-paginate`, `--no-cli-pager` and `--cli-binary-format` are allowed, after the operation. `--cli-input-yaml` and `--generate-cli-skeleton` are refused too: JSON does the same as the first, and D8 can redact it. So `--endpoint-url`, `--profile`, `--debug`, `--no-verify-ssl`, `--ca-bundle` and `--no-sign-request` never pass (M8, M9). `--region` must be one of the target's `regions`; without it, the first is used and shown. *Revised 2026-12-29 (AW1)*: an operation whose command is the CLI's own code under the same name is refused too (M19); it is on the reviewed list of operations. The generator fails when it sees a sign of one, a missing `--cli-input-json` or a parameter with no argument, but a replacement that keeps all arguments shows neither, so taking a version in includes a look at the CLI's source. *Revised 2026-12-29 (AW2)*: a missing required argument is refused too, since the CLI would only fail after the approval. | The CLI's parser is Python and can't be linked in, as kubectl's is (docs/04 D2). An allowlist that refuses everything ambiguous leaves no input the two parsers could read differently in a way that matters: a mistake refuses a good command, rather than letting a bad one through. |
 | D6 | **No path reaches the CLI except `/dev/stdin` and `/dev/stdout`.** Any argument containing `file://` or `fileb://` is refused, unless its whole value is `file:///dev/stdin` or `fileb:///dev/stdin`. For an argument whose type is a structure, list or map, **stdin must then be one JSON object or array**, because the CLI would parse anything else as shorthand, which can name files itself (M6). Arguments that take a bare path (M7), marked in the table from the models and a reviewed list, accept only `/dev/stdin` for input and `/dev/stdout` for output. The generator **fails on an argument the CLI added that isn't on the reviewed list**. The executor gives the child its stdin as a regular file in the run's directory (M10). | M5–M7: a readable path is a way to send the session out. *Revised 2026-12-29 (review of #92)*: the check covered only the arguments, not shorthand on stdin. *Revised 2026-12-29 (AW2)*: a bare-path argument accepts `/dev/stdin` in that form only, because `file:///dev/stdin` makes the CLI open the path it finds on stdin (M21). Only one argument may read stdin, as its flag's only value, and stdin that no argument reads is refused. Inline values that start like JSON must be valid JSON. The `/dev` forms are the CLI's own syntax, so a command that works here also works in a shell with a redirected file. |
 | D7 | **Operations that return credentials are refused** (OD4), from a reviewed list that starts with M14's 57 and is kept next to the table. Each CLI update reruns M14's search, and a new match fails the generator until someone classifies it. *Revised 2026-12-29 (AW1)*: the search covers every depth and more names (M14), and the list has operations it can't find when we know of one. *Revised 2026-12-29 (review of #93)*: the search is broad, so a second reviewed list settles the names that aren't a reason to refuse. An operation is refused if making or showing a credential is what it is for, or if AWS made the credential and the result shows it, as `cognito-idp describe-user-pool-client` and `ec2 describe-vpn-connections` do. Not refused: the account's own secrets in a resource's settings, what Secrets Manager and KMS return, and links to a single file, all of which are data (§6); and values that are masked, encrypted, or need AWS credentials to use. A link where someone approves access by signing in is refused as well, unless AWS says it works only for the caller: whoever opens it first can link an account of their own. When in doubt, refuse. An entry that lets a name through holds for one structure in the results of one set of operations, so a CLI update that adds the name to another structure or operation fails the generator too. The same structure in a second place of the same result passes. 355 are refused. | Their result outlives the approval, and nothing after it passes through Nyyrikki. |
@@ -433,5 +433,55 @@ Nothing reaches AWS before AW4.
 - 18 command lines, accepted and refused, were run through the real CLI by
   hand and read the same way. One value it refused passes the parser: its
   syntax was wrong, which D5 doesn't check. G2 is still AW3's.
+
+### AW3 (2026-12-30)
+
+- `internal/awsexec` has both ends: `Client` for AW4's runner, and the
+  executor, `nyyrikkid aws-executor`. Its image is the target
+  `aws-executor` of the `Dockerfile`: the pinned CLI in `/opt/aws-cli`, on
+  distroless `base`, as user 65533. The generator's `-unpack` fetches the
+  build and checks its hash. Releasing and signing the image is AW5's.
+- **The executor finds out by itself whether it can run anything**: it asks
+  the CLI for its version, in the sandbox, at the start and again until it
+  succeeds, and tells the client in its hello. Without Landlock it keeps
+  answering `sandbox_unavailable` instead of exiting, which would take the
+  pod, and every other target, out of service (§9).
+- **The child confines itself**: `nyyrikkid` starts itself as
+  `aws-sandbox`, restricts its thread and then becomes the CLI. Over a pipe
+  that closes when the CLI starts, it says that it is confined, or why it
+  couldn't be. A child that ends without a word, killed for memory for
+  example, is `sandbox_unavailable` too and not a finished command. Only a
+  kill in the instant between that message and the CLI's start would be
+  taken for the CLI's own end, with exit code 137.
+- **An exit code means the output is complete.** The executor copies the
+  output until its end, however slow the client is. If the run's deadline
+  comes first, the result is `executor_deadline`, even if the CLI had
+  ended. A client that takes nothing can't hold up the end of a run.
+- **More than D13 asks**: no core dumps, which would hold the session; no
+  listening on TCP ports (ABI 4); no abstract Unix sockets (ABI 6).
+  Landlock's TCP rule doesn't cover MPTCP, so the second isn't relied on.
+  The core limit is 1 and not 0, because Linux ignores 0 when the node
+  pipes dumps to a program, as `systemd-coredump` does. Two cases are left:
+  a node that sends dumps to a socket (possible from Linux 6.16) ignores
+  both, and a container that starts with a hard limit of 0 keeps it, since
+  the executor's user can't raise it. The dump then goes to what the node's
+  root chose, and root can read the session anyway.
+- **D4's environment has `LANG=C.UTF-8` too**, so that the CLI reads its
+  arguments as UTF-8.
+- **A cut kills the process group** (D10). A program that left it, with
+  `setsid`, would survive until the container restarts, still confined.
+  None of the allowed commands starts a program (M19).
+- **The arguments are limited by the kernel too**: together with the
+  environment, to a quarter of the stack limit, usually 2 MiB. That is
+  slightly less than 256 arguments of 8 KiB. A longer list ends in
+  `executor_start_failed`.
+- **The executor's limit on runs is Nyyrikki's** (D15): it has none itself.
+- `scripts/aws-executor-test.sh` runs the tests in the image, with the real
+  CLI and a fake AWS, and CI's `aws-executor` job runs the script. G2: 20
+  commands, each compared by the command the CLI names in its
+  `User-Agent`, the operation and the values it sends. G3: 15 ways of
+  naming a file, each tried without Landlock and without the parser; 7 of
+  them do send the file when neither is there. **The job needs Landlock on
+  the runner**, and fails without it.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

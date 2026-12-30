@@ -120,3 +120,29 @@ jobs:
           n=$(find licenses -type f | wc -l)
           [ "$n" -gt 3 ] || { echo "only $n licence files"; exit 1; }
           echo "$n licence files"
+
+  aws-executor:
+    # docs/11 D3, G2, G3, G7, G13, G14: the second image, tested with the
+    # real AWS CLI in it. Its sandbox needs Landlock on the runner's kernel;
+    # without it the tests fail, they aren't skipped.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version: "1.27.x"
+      - name: Build the image
+        run: docker build --target aws-executor -t nyyrikki-aws-executor:ci .
+      - name: Holds the licence notices
+        # docs/11 §6, docs/09 D3. The image has no shell.
+        run: |
+          id=$(docker create nyyrikki-aws-executor:ci)
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/usr/share/doc/nyyrikki/licenses" licenses
+          for f in aws-cli/LICENSE aws-cli/THIRD_PARTY_LICENSES github.com/Tuhis/Nyyrikki/LICENSE go/LICENSE; do
+            test -s "licenses/$f" || { echo "missing $f"; exit 1; }
+          done
+      - name: Test it with the real CLI
+        run: scripts/aws-executor-test.sh nyyrikki-aws-executor:ci
+      - if: always()
+        uses: ./.github/actions/save-go-modules

@@ -54,13 +54,19 @@ func main() {
 	check := flag.Bool("check", false, "fail if the table would change, instead of writing it")
 	pin := flag.String("pin", "", "take in this CLI version: verify AWS's signature, then pin and generate")
 	dir := flag.String("dir", "internal/awstarget/table", "the table package")
+	unpack := flag.String("unpack", "", "only put the pinned build into this directory, for the executor image")
+	arch := flag.String("arch", table.Arches[0], "the build to unpack")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	cache, err := os.UserCacheDir()
 	if err == nil {
 		t := tool{dir: *dir, cache: filepath.Join(cache, "nyyrikki-awscli"), base: downloads, out: os.Stdout}
-		err = t.run(ctx, *pin, *check)
+		if *unpack != "" {
+			err = t.unpack(ctx, *arch, *unpack)
+		} else {
+			err = t.run(ctx, *pin, *check)
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "aws-table:", err)
