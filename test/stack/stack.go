@@ -80,6 +80,10 @@ type Config struct {
 	Root string
 	// ImageTag tags the image as nyyrikki:ImageTag.
 	ImageTag string
+	// ImageBuilder, if set, is a program that builds the image in place of
+	// docker build, with the same options but no context: CI's
+	// scripts/ci-image.sh, for the e2e.
+	ImageBuilder string
 	// OwnerPassword is the Keycloak user's password.
 	OwnerPassword string
 	// KeycloakAdminPassword is the master realm's admin password.
@@ -508,10 +512,23 @@ func Create(cfg Config) (*Stack, error) {
 	return s, nil
 }
 
+// dockerBuild builds the checkout's Dockerfile with these options.
+func (s *Stack) dockerBuild(options ...string) error {
+	name, args := "docker", append(append([]string{"build"}, options...), s.Root)
+	if s.ImageBuilder != "" {
+		name, args = s.ImageBuilder, options
+	}
+	out, err := runEnv(s.ctx(), nil, name, args...)
+	if err == nil {
+		s.logf("%s", strings.TrimSpace(out))
+	}
+	return err
+}
+
 // BuildImage builds the image from the checkout and loads it into kind.
 func (s *Stack) BuildImage() error {
 	s.logf("building the image %s and loading it into kind", s.Image())
-	if _, err := runEnv(s.ctx(), nil, "docker", "build", "-q", "-t", s.Image(), s.Root); err != nil {
+	if err := s.dockerBuild("-q", "-t", s.Image()); err != nil {
 		return err
 	}
 	_, err := runEnv(s.ctx(), nil, "kind", "load", "docker-image", s.Image(), "--name", s.Cluster())
@@ -523,7 +540,7 @@ func (s *Stack) BuildImage() error {
 func (s *Stack) BuildAWSExecutor() error {
 	image := "nyyrikki-aws-executor:" + s.ImageTag
 	s.logf("building the image %s and loading it into kind", image)
-	if _, err := runEnv(s.ctx(), nil, "docker", "build", "-q", "--target", "aws-executor", "-t", image, s.Root); err != nil {
+	if err := s.dockerBuild("-q", "--target", "aws-executor", "-t", image); err != nil {
 		return err
 	}
 	return s.LoadImage(image)
