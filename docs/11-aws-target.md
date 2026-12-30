@@ -1,11 +1,10 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
 **Status**: approved 2026-12-29 (#92), owner decisions OD1–OD9 taken the
-same day. AW1–AW3 are implemented (§10); nothing runs an `aws`
-command yet: Nyyrikki doesn't call the executor before AW4.
-Open: the measurements that need a real AWS account (M15–M17, M20). Status
-lives in
-[`ROADMAP.md`](../ROADMAP.md).
+same day and OD10 on 2026-12-30. AW1–AW3 are implemented (§10); nothing
+runs an `aws` command yet: Nyyrikki doesn't call the executor before AW4.
+Open: the measurements that need a real AWS account (M15–M17). Status
+lives in [`ROADMAP.md`](../ROADMAP.md).
 
 Chunks **AW1–AW6** (`AW` = AWS; unused).
 
@@ -83,7 +82,7 @@ documentation, read the same day.
 | M17 | Ending a session early with a time condition breaks CloudFormation | AWS documentation: without a service role, CloudFormation uses "a temporary session that it generates from your user credentials" for the stack's operations. That the condition carries over to that session is **an inference, not measured** | Open. OD3 |
 | M18 | Landlock isolates runs of the same user, and the CLI works under it | a launcher that allows the CLI's files read-only and the run's own directory, then executes the program; tried on the host (kernel 6.18, Landlock ABI 7) and in M1's container with Docker's default seccomp profile | Confirmed in both. Without it, a process read another's environment and files; with it, both reads and signals are refused. On the host the CLI worked with `/dev/stdin` and `/dev/stdout`, and M5's `file:///proc/self/environ` **failed**. In the container, `aws --version` ran, and a request to a real hostname failed until `/etc/resolv.conf` was readable and worked with it (added in review of #92). With only ABI 1's restrictions (Linux 5.13), emulated on the same kernel, the reads are still refused and the CLI still works, but a run can signal another. Signals need ABI 6 (Linux 6.12). ABI 7 doesn't restrict connecting to a Unix socket by path; ABI 9 does (kernel documentation). D13, D14 |
 | M19 | The CLI's command list (M3) says what its parser really accepts | built the argument parser of every command from the CLI's source at the same tag, in Python, and compared option names, value counts and positionals with the generated table (added 2026-12-29, AW1) | **Not quite.** The list is wrong in three ways: `outfile`, a required positional, is listed as an optional flag (66 commands); EC2's `--x`/`--no-x` pairs made from `{"Value": …}` parameters are listed as taking exactly one value; `ec2 run-instances --secondary-private-ip-addresses` takes any number. With those corrected, all 20,978 commands in the table that aren't refused agree with the parser. The same check found six operations whose name the CLI has given to code of its own: `ssm start-session` and `ecs execute-command` (they start another program), `emr add-instance-groups`, `emr describe-cluster`, `logs start-live-tail`, `sso logout`. D5 |
-| M20 | `codebuild batch-get-projects` and `eks describe-cluster`, `delete-cluster` and `deregister-cluster` don't show the credential their models have a field for | read, not run (added 2026-12-29, review of #93). CodeBuild: another project [measured it](https://github.com/go-to-k/cdkd/pull/8523) in `us-east-1` on 2026-12-17 with a webhook made by hand: only `CreateWebhook` returned the secret. EKS: [AWS's guide](https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting-connector.html) says the activation code is what `RegisterCluster` returned, and its `describe-cluster` output has the activation's ID and expiry but no code. The CLI's own example of `deregister-cluster` has none either | Accepted for the table, **to be confirmed on a real account before AW4**: EKS's example is a `FAILED` cluster, and a `PENDING` one, whose code still works, isn't shown. `codebuild update-project` isn't covered by either, so it is refused. D7 |
+| M20 | `codebuild batch-get-projects` and `eks describe-cluster`, `delete-cluster` and `deregister-cluster` don't show the credential their models have a field for | read, not run (added 2026-12-29, review of #93). CodeBuild: another project [measured it](https://github.com/go-to-k/cdkd/pull/8523) in `us-east-1` on 2026-12-17 with a webhook made by hand: only `CreateWebhook` returned the secret. EKS: [AWS's guide](https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting-connector.html) says the activation code is what `RegisterCluster` returned, and its `describe-cluster` output has the activation's ID and expiry but no code. The CLI's own example of `deregister-cluster` has none either | Accepted for the table. *Revised 2026-12-30 (OD10)*: allowed without confirming it on a real account. What isn't known: EKS's example is a `FAILED` cluster, and a `PENDING` one, whose code still works, isn't shown. `codebuild update-project` isn't covered by either, so it is refused. D7 |
 | M21 | A streaming parameter opens the path it reads from stdin | `s3api put-object --body file:///dev/stdin` against a local server, with a marker file's path on stdin (added 2026-12-29, AW2) | Confirmed with 2.44.9: the CLI reads stdin, takes the text for a path and sends that file's content. D6 |
 
 ## 3. Owner decisions
@@ -99,6 +98,7 @@ documentation, read the same day.
 | OD7 | Runs that happen at the same time share the executor's container and user. Isolate each with Landlock, or never run different targets or humans at once? | **Landlock** (owner, 2026-12-29; D13). The alternative lets one long `wait` on one account block every other. |
 | OD8 | What form does the AWS-side setup ship in: Terraform, CloudFormation or a script? | **Terraform** (owner, 2026-12-29). The roles and their boundary are part of the security design, so a change to them should be shown before it is applied, and drift should be visible. |
 | OD9 | AWS marks some parameters as sensitive that hold the code or commands to run, such as `ssm send-command --parameters` and `stepfunctions --definition`. Hide them like the others, or show them? | **Show them** (owner, 2026-12-29, review of #94). An approver who sees only a size and a hash approves blind. A reviewed list names these parameters, and anything else that is marked stays hidden, among it the arguments and input of what runs. Accepted: a password written inside such a script reaches Telegram and the audit log, as it does in an SSH command. |
+| OD10 | M20's four commands (`codebuild batch-get-projects`, `eks describe-cluster`, `delete-cluster` and `deregister-cluster`) aren't confirmed on a real account not to show a credential. Test them, refuse them, or allow them as they are? | **Allow them without the test** (owner, 2026-12-30). What was read (M20) points the same way for all four, and `describe-cluster` is a common command. If one does show the credential, it goes to the agent after an approval or under an elevation, as with any command D7's list misses (§6); it is then added to that list. |
 
 ## 4. Decisions
 
@@ -329,10 +329,9 @@ Nyyrikki never configures AWS and doesn't check the boundary.
 | **AW6** | The `s3` commands of OD5 | G12 |
 
 Ordering notes: M15 is run on a real account before AW4, and before the
-doc is approved if possible, since D2 rests on it. M20 is confirmed there
-before AW4 too; each of its operations that shows the credential is
-refused. AW1 comes first: the
-parser is only as good as its table. AW2 and AW3 can go in parallel.
+doc is approved if possible, since D2 rests on it. *Revised 2026-12-30*:
+M20 isn't waited for (OD10). AW1 comes first: the parser is only as good
+as its table. AW2 and AW3 can go in parallel.
 Nothing reaches AWS before AW4.
 
 ## 9. Risks and open questions
@@ -356,13 +355,14 @@ Nothing reaches AWS before AW4.
   and the MCP tool's description has to say it up front.
 - **Landlock has to be enabled on the node**, not only new enough, and
   the seccomp profile has to allow it. Docker's default does (M18). The
-  owner's nodes are still to be checked. A node without it
+  owner's nodes have it (read on each, 2026-12-30). A node without it
   can't run AWS targets.
 - **Commands run at the same time have no order.** An agent whose command
   depends on another has to wait for its result; the tool description
   says so.
 - **Not measured**: the aarch64 build (it is published for this version,
-  but wasn't run), and everything that needs a real account (M15, M17, M20).
+  but wasn't run), and everything that needs a real account (M15,
+  M17, M20; the owner settled M20 with OD10).
 
 ## 10. How it was implemented (YYYY-MM-DD)
 
