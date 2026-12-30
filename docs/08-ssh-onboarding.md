@@ -742,6 +742,11 @@ Where SE5 differs from, or settles what D6, D7 and D8 leave open:
 - **Decided while implementing; the owner may revisit**: a check after
   the token's expiry is refused, and every copy of a settled enrollment
   names who settled it.
+- **Settled while the prompts go out** (2026-12-30, review of #106): the
+  prompts are sent one after another, so the first can be answered while
+  a later one is on its way. That one is edited once it is sent, and
+  nobody after it is asked. If the host's call ends while they are sent,
+  the enrollment is withdrawn, not failed.
 
 ### SE6 (2026-11-01)
 

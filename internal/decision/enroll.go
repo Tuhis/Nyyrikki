@@ -123,7 +123,17 @@ func (p *Point) DecideEnroll(ctx context.Context, r EnrollRequest, issue func(ct
 		p.settle(group, statePending, stateFailed, nil)
 		return codes.Wrap(codes.Unavailable, err, "audit log unavailable")
 	}
+	var state string // once settled
 	for i, a := range approvers {
+		// An earlier prompt may have been answered by now: nobody else is
+		// asked then.
+		select {
+		case state = <-ch:
+		default:
+		}
+		if state != "" {
+			break
+		}
 		err := p.asker.AskEnroll(ctx, approval.EnrollPrompt{
 			ID: ids[i], ApproverID: a.id, Target: r.Target, Address: t.SSH.Address,
 			HostKey: r.HostKey, Sudo: t.SSH.Sudo, SessionKill: r.SessionKill,
@@ -134,8 +144,15 @@ func (p *Point) DecideEnroll(ctx context.Context, r EnrollRequest, issue func(ct
 			// tap may already have approved the group while later copies
 			// were being sent; nothing is issued then either, so mark it
 			// failed too, which edits the stale copies (round 1 of #47).
-			if !p.settle(group, statePending, stateFailed, nil) {
-				p.settle(group, stateApproved, stateFailed, nil)
+			to := stateFailed
+			if ctx.Err() != nil {
+				to = stateWithdrawn // the host's call ended first (docs/02 D7)
+			}
+			if !p.settle(group, statePending, to, nil) {
+				p.settle(group, stateApproved, to, nil)
+			}
+			if to == stateWithdrawn {
+				return deny(stateError(to))
 			}
 			if codes.Of(err) == codes.InvalidRequest {
 				return deny(err)
@@ -144,9 +161,8 @@ func (p *Point) DecideEnroll(ctx context.Context, r EnrollRequest, issue func(ct
 		}
 	}
 
-	state := p.wait(ctx, group, ch, expires, nil)
-	if state != stateApproved {
-		return deny(stateError(state))
+	if state == "" {
+		state = p.wait(ctx, group, ch, expires, nil)
 	}
 	p.mu.Lock()
 	by := p.settledBy[group]
@@ -156,6 +172,14 @@ func (p *Point) DecideEnroll(ctx context.Context, r EnrollRequest, issue func(ct
 		}
 	}
 	p.mu.Unlock()
+	if state != stateApproved {
+		// A copy that was still being sent when the group was settled
+		// wasn't there to edit. Settling the others again changes nothing.
+		for _, id := range ids {
+			go p.settlePrompt(id, approval.Outcome{Kind: outcomeOf(state), At: p.now(), By: by})
+		}
+		return deny(stateError(state))
+	}
 	if ctx.Err() != nil {
 		// Approved, but the host's call is gone: no certificate.
 		p.settle(group, stateApproved, stateWithdrawn, nil)

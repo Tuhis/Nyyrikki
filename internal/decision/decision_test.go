@@ -42,7 +42,9 @@ type fakeAsker struct {
 	enrolls  []approval.EnrollPrompt
 	// enrollErr, if set, fails AskEnroll for that approver only.
 	enrollErr map[int64]error
-	by        map[string]string
+	// whileEnroll, if set, runs while an enrollment prompt is being sent.
+	whileEnroll func(approval.EnrollPrompt)
+	by          map[string]string
 }
 
 func newAsker() *fakeAsker {
@@ -68,14 +70,21 @@ func (a *fakeAsker) AskElevation(_ context.Context, p approval.ElevationPrompt) 
 	}
 	return err
 }
-func (a *fakeAsker) AskEnroll(_ context.Context, p approval.EnrollPrompt) error {
+func (a *fakeAsker) AskEnroll(ctx context.Context, p approval.EnrollPrompt) error {
 	a.mu.Lock()
 	a.enrolls = append(a.enrolls, p)
 	err := a.sendErr
 	if e := a.enrollErr[p.ApproverID]; e != nil {
 		err = e
 	}
+	if ctx.Err() != nil { // as the bot: nothing is sent for a call that ended
+		err = ctx.Err()
+	}
+	while := a.whileEnroll
 	a.mu.Unlock()
+	if err == nil && while != nil {
+		while(p)
+	}
 	if err == nil {
 		a.prompts <- p.ID
 	}
