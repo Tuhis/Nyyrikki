@@ -44,7 +44,8 @@ done
 echo "== an executor in a container of its own"
 # The socket's directory is writable for the executor only, as in the chart.
 docker volume create "$name" -o type=tmpfs -o device=tmpfs -o o=uid=65533,mode=0755 >/dev/null
-docker run -d --name "$name" "${hardened[@]}" --network none -v "$name:/run/nyyrikki-aws" \
+# The limit on open files is what some container runtimes give a pod.
+docker run -d --name "$name" "${hardened[@]}" --ulimit nofile=1073741816:1073741816 --network none -v "$name:/run/nyyrikki-aws" \
   --tmpfs /run/nyyrikki-aws-runs:uid=65533,mode=0700 "$image" >/dev/null
 for user in 65532:ran 65533:executor_unavailable 65531:executor_unavailable; do
   tester "${user%%:*}" --network none -v "$name:/run/nyyrikki-aws:ro" -e NYYRIKKI_TEST_AWS_SOCKET=/run/nyyrikki-aws/executor.sock \

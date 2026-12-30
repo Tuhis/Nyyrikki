@@ -1,6 +1,7 @@
 package awsexec
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,8 +45,9 @@ type Executor struct {
 	Log  *slog.Logger
 
 	// For tests.
-	spec     sandboxSpec // Libraries and MaxABI
-	extraEnv []string
+	spec         sandboxSpec // Libraries and MaxABI
+	extraEnv     []string
+	versionLimit time.Duration // instead of versionTimeout
 
 	mu      sync.Mutex
 	version string
@@ -247,12 +249,16 @@ func (e *Executor) cliVersion(ctx context.Context) (version, detail string) {
 	if e.version != "" {
 		return e.version, ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	runCtx, cancel := context.WithTimeout(ctx, cmp.Or(e.versionLimit, versionTimeout))
 	defer cancel()
 	out := limited{left: 1 << 10}
-	res := e.run(ctx, Request{Argv: []string{"--version"}}, &out, io.Discard)
+	res := e.run(runCtx, Request{Argv: []string{"--version"}}, &out, io.Discard)
 	m := versionRE.FindSubmatch(out.b)
 	switch {
+	case res.Error == DetailDeadline && ctx.Err() == nil:
+		// Every other error is in the log already.
+		e.Log.Error("aws executor: the CLI didn't tell its version in time")
+		return "", res.Error
 	case res.Error != "":
 		return "", res.Error
 	case *res.Code != 0 || m == nil:

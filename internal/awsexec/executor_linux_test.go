@@ -56,6 +56,9 @@ func stub(args []string) int {
 	}
 	switch args[0] {
 	case "--version":
+		if os.Getenv("TEST_SLOW_VERSION") != "" {
+			time.Sleep(time.Minute)
+		}
 		fmt.Println("aws-cli/" + stubVersion + " Stub/1")
 	case "env":
 		for _, e := range os.Environ() {
@@ -68,6 +71,12 @@ func stub(args []string) int {
 	case "corelimit":
 		var l unix.Rlimit
 		if err := unix.Getrlimit(unix.RLIMIT_CORE, &l); err != nil {
+			return check(err)
+		}
+		fmt.Println(l.Cur, l.Max)
+	case "filelimit":
+		var l unix.Rlimit
+		if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &l); err != nil {
 			return check(err)
 		}
 		fmt.Println(l.Cur, l.Max)
@@ -556,6 +565,30 @@ func TestNoCoreFiles(t *testing.T) {
 	h := start(t, func(e *Executor) { e.extraEnv = []string{"TEST_NO_CORE=1"} })
 	if out, _, _, err := h.try(t.Context(), "", "corelimit"); out != "0 0\n" || err != nil {
 		t.Errorf("%q %v", out, err)
+	}
+}
+
+// Container runtimes may allow a billion open files, and the CLI's helper
+// processes then spend minutes closing every possible one.
+func TestOpenFilesLimit(t *testing.T) {
+	h := start(t, nil)
+	if out, _, _, err := h.try(t.Context(), "", "filelimit"); out != "1024 1024\n" || err != nil {
+		t.Errorf("%q %v", out, err)
+	}
+}
+
+// A CLI too slow to tell its version is in the log: nothing else says why
+// the executor isn't ready.
+func TestSlowVersion(t *testing.T) {
+	h := start(t, func(e *Executor) {
+		e.extraEnv = []string{"TEST_SLOW_VERSION=1"}
+		e.versionLimit = 100 * time.Millisecond
+	})
+	if _, _, code, err := h.try(t.Context(), "", "env"); detail(err) != DetailStart {
+		t.Errorf("%d %v", code, err)
+	}
+	if s := h.log.String(); !strings.Contains(s, "level=ERROR") || !strings.Contains(s, "version in time") {
+		t.Errorf("log: %q", s)
 	}
 }
 

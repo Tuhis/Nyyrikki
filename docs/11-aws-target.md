@@ -534,5 +534,11 @@ Nothing reaches AWS before AW4.
 - **The runner and the real executor** first ran together in
   `TestRunnerDeployed`, part of `scripts/aws-executor-test.sh`: a run
   through a fake STS, and a cut.
+- **A run may have 1024 files open.** The first e2e run found an executor
+  that was never ready: the pod's limit was about a billion, and a program
+  the CLI starts closes every possible file first, which took longer than
+  the version check's 60 seconds. The sandbox now lowers the limit, the
+  container test starts the executor with that high one, and a version
+  check that times out is in the log, which it wasn't.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

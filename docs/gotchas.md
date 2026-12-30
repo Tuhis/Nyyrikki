@@ -402,6 +402,12 @@ the doc.
   it, for old clients that don't read the file again. Use another, such as
   3600. ([docs/11](11-aws-target.md) §5.4, read in Kubernetes 1.35's
   source; `--service-account-extend-token-expiration` turns it off)
+- **A container's limit on open files may be about a billion**, depending
+  on the container runtime, and higher than in a local `docker run`. The
+  AWS CLI under Landlock then hangs for minutes: a program it starts
+  closes every possible file first. Lower `RLIMIT_NOFILE` before the
+  `exec`, and test with `--ulimit nofile=1073741816:1073741816`.
+  ([docs/11](11-aws-target.md) §10)
 - **An AWS session made from another role's session lasts at most an hour**
   (role chaining), whatever the role's own maximum is. A longer
   `DurationSeconds` is refused, not shortened.
