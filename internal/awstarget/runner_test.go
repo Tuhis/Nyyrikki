@@ -840,6 +840,30 @@ func TestQueueElevationEnds(t *testing.T) {
 	}
 }
 
+// The elevation ends while a run's session is made, and the run's own end
+// arrives only later: it doesn't start.
+func TestElevationEndsDuringSTS(t *testing.T) {
+	e := newEnv(t, nil)
+	req := list(t)
+	elevation, end := context.WithCancel(t.Context())
+	defer end()
+	s := spec(req)
+	s.Elevation = elevation
+	g := decisiontest.Grant(t.Context(), s)
+	e.sts.Change = func(c awstest.Call, _ *awstest.Answer) {
+		if c.Action == "AssumeRole" {
+			end()
+			time.AfterFunc(300*time.Millisecond, func() { decisiontest.End(g, decision.ErrEndedByApprover) })
+		}
+	}
+	_, err := e.Run(t.Context(), g, req, 0)
+	want(t, err, codes.Expired, decision.DetailEndedByApprover)
+	if n := len(e.exec.Runs()); n != 0 {
+		t.Errorf("%d runs", n)
+	}
+	e.wantKinds(t, codes.KindDecision+" "+decision.DetailEndedByApprover)
+}
+
 // A Grant that doesn't cover exactly this request runs nothing.
 func TestGrantMismatch(t *testing.T) {
 	req := list(t)
