@@ -76,13 +76,6 @@ type Config struct {
 	// certificates, the CLI. Keycloak's certificate is bind-mounted from
 	// it.
 	Dir string
-	// StateDir, if set, is where the cluster keeps what it writes with
-	// fsync: etcd's data and the PersistentVolumes, so Nyyrikki's database
-	// too. The caller points it at a RAM-backed directory that dockerd
-	// also sees. Create makes it, and Teardown removes it with everything
-	// in it, so it must be a directory of the stack's own. Empty (the
-	// quickstart) leaves that state in the node's docker volume.
-	StateDir string
 	// Root is the checkout the image, the CLI and the chart come from.
 	Root string
 	// ImageTag tags the image as nyyrikki:ImageTag.
@@ -303,70 +296,6 @@ kubeadmConfigPatches:
         enable-admission-plugins: NodeRestriction,DenyServiceExternalIPs
 `
 
-// Where the node keeps what StateDir holds: etcd's data (kubeadm's
-// default) and kind's default StorageClass's volumes.
-const (
-	NodeEtcdDir    = "/var/lib/etcd"
-	NodeVolumesDir = "/var/local-path-provisioner"
-)
-
-// stateMounts maps StateDir's subdirectories to the node's directories.
-var stateMounts = []struct{ sub, node string }{
-	{"etcd", NodeEtcdDir},
-	{"volumes", NodeVolumesDir},
-}
-
-// kindConfig is kindConfig, with StateDir's mounts if it is set. Only
-// these directories, never the node's whole /var: containerd's overlayfs
-// can't be stacked on tmpfs.
-func (c Config) kindConfig() string {
-	if c.StateDir == "" {
-		return kindConfig
-	}
-	var b strings.Builder
-	b.WriteString(kindConfig + "nodes:\n  - role: control-plane\n    extraMounts:\n")
-	for _, m := range stateMounts {
-		fmt.Fprintf(&b, "      - {hostPath: %q, containerPath: %s}\n", filepath.Join(c.StateDir, m.sub), m.node)
-	}
-	return b.String()
-}
-
-// makeStateDir makes StateDir's directories, which docker would otherwise
-// make as root.
-func (c Config) makeStateDir() error {
-	if c.StateDir == "" {
-		return nil
-	}
-	for _, m := range stateMounts {
-		if err := os.MkdirAll(filepath.Join(c.StateDir, m.sub), 0o700); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// removeStateDir removes StateDir. The node's containers wrote it as root,
-// so when the user can't remove it, a container empties it first, from
-// kind's node image: the only one sure to be here if they ran.
-func (c Config) removeStateDir(run func(string, ...string) (string, error)) error {
-	if c.StateDir == "" || os.RemoveAll(c.StateDir) == nil {
-		return nil
-	}
-	out, err := run("docker", "image", "ls", "-q", "kindest/node")
-	if err != nil {
-		return err
-	}
-	images := strings.Fields(out)
-	if len(images) == 0 {
-		return fmt.Errorf("no kindest/node image to empty %s with", c.StateDir)
-	}
-	if _, err := run("docker", "run", "--rm", "--network", "none", "--entrypoint", "find",
-		"-v", c.StateDir+":/state", images[0], "/state", "-mindepth", "1", "-delete"); err != nil {
-		return err
-	}
-	return os.RemoveAll(c.StateDir)
-}
-
 // Teardown removes everything a stack named cfg.Name makes, and nothing
 // else. It ignores what isn't there, and cfg.Context: it is what runs
 // after a Ctrl-C. It repeats until nothing of the stack has been seen for
@@ -431,12 +360,6 @@ func (c Config) teardownOnce(ctx context.Context) (found bool, err error) {
 	if len(left) > 0 {
 		found = true
 		run("docker", append([]string{"rm", "-f"}, left...)...)
-	}
-	// Only once no container that writes to it is known to be left.
-	if cerr == nil && len(left) == 0 {
-		if serr := c.removeStateDir(run); serr != nil {
-			found, err = true, serr
-		}
 	}
 	// Gone only on docker's own answer that it is.
 	switch _, ierr := run("docker", "network", "inspect", c.Network()); {
@@ -517,10 +440,7 @@ func Create(cfg Config) (*Stack, error) {
 	if _, err := runEnv(cfg.ctx(), nil, "docker", "network", "create", "--subnet", cfg.Subnet, cfg.Network()); err != nil {
 		return s, err
 	}
-	if err := cfg.makeStateDir(); err != nil {
-		return s, err
-	}
-	kindFile, err := WriteFile(cfg.Dir, "kind.yaml", []byte(cfg.kindConfig()), 0o600)
+	kindFile, err := WriteFile(cfg.Dir, "kind.yaml", []byte(kindConfig), 0o600)
 	if err != nil {
 		return s, err
 	}
