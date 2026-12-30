@@ -4,7 +4,8 @@
 // Debian, Ubuntu (24.04 and 22.04), Rocky and Alpine containers and
 // checks docs/07 G8, G9 and the script's side of G13 (docs/07 §5.7,
 // SH5), and docs/08 G4, G5 and G13 (the trust pull, its schedule,
-// enrollment; SE6). It needs docker:
+// enrollment; SE6), and nyyrikkid's check after an enrollment against
+// each distribution's sshd (docs/08 D7). It needs docker:
 //
 //	go test -tags sshhost -count=1 -timeout 60m ./test/ssh-host/
 //

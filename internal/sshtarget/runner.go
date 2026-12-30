@@ -109,6 +109,7 @@ type Runner struct {
 	log            *slog.Logger
 	now            func() time.Time
 	dial           func(ctx context.Context, network, addr string) (net.Conn, error)
+	probeRetry     []time.Duration // probeRetryDelays, but in tests
 	cutGrace       time.Duration
 	// afterStart, when set, runs between the command's start and the
 	// handoff to wait. Tests use it to cut in that window.
@@ -135,6 +136,7 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 	r := &Runner{
 		targets: cfg.Targets, revoked: cfg.RevokedHostKeys, ca: cfg.CA, connectTimeout: cfg.ConnectTimeout, limits: l,
 		audit: cfg.Audit, log: cfg.Logger, now: cfg.Now, dial: cfg.Dial, cutGrace: cutGrace,
+		probeRetry: probeRetryDelays,
 	}
 	if r.connectTimeout <= 0 {
 		r.connectTimeout = 10 * time.Second
