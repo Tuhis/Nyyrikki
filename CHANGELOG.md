@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/Tuhis/Nyyrikki/compare/v0.7.1...v0.8.0) (2026-12-30)
+
+
+### Features
+
+* **gateway:** wait up to 1h for an approval ([#90](https://github.com/Tuhis/Nyyrikki/issues/90)) ([10ea315](https://github.com/Tuhis/Nyyrikki/commit/10ea3156165921930b9132c0b3ea522459e66491))
+* **passthrough:** check, show and redact AWS CLI commands ([#94](https://github.com/Tuhis/Nyyrikki/issues/94)) ([127f047](https://github.com/Tuhis/Nyyrikki/commit/127f04776dcb51c1073e7d64476592347332972d))
+* **passthrough:** run the AWS CLI in a confined container of its own ([#99](https://github.com/Tuhis/Nyyrikki/issues/99)) ([d3e9e8f](https://github.com/Tuhis/Nyyrikki/commit/d3e9e8fa1b1337bf87acd2e5dce0f03b0215ce3e))
+
+
+### Bug Fixes
+
+* **passthrough:** pin shown AWS parameters to their place and marks ([#97](https://github.com/Tuhis/Nyyrikki/issues/97)) ([53d16a6](https://github.com/Tuhis/Nyyrikki/commit/53d16a63a443ffb49afc01997bf42f62a8d133b6))
+
 ## [0.7.1](https://github.com/Tuhis/Nyyrikki/compare/v0.7.0...v0.7.1) (2026-12-25)
 
 
