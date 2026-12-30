@@ -24,6 +24,8 @@
 #   gates-cache.sh save                             writes digest, size and key to $GITHUB_OUTPUT
 #   gates-cache.sh publish DIGEST SIZE KEY BUNDLE
 set -euo pipefail
+# -e inside $(...) too: a failed upload must not pass for a saved one.
+shopt -s inherit_errexit
 registry=${GATES_CACHE_REGISTRY:-http://registry-cache.actions-runners.svc.cluster.local:5000}
 api=$registry/v2/nyyrikki-gates/go-build
 tag=main
