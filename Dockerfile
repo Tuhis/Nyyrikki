@@ -4,7 +4,7 @@
 # The build stage runs on the build host's platform and cross-compiles
 # (CGO is off and SQLite is pure Go), so a multi-platform build needs no
 # emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm@sha256:632dff7351799a5a9954a48dc06670ade72ee44e8c351cdc0e5a57af2fea21af AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 # go-licenses, for the licence notices (docs/09 D3). Keep the version equal
 # to GO_LICENSES_VERSION in .github/workflows/ci.yml; the CI image job
@@ -26,6 +26,26 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOFLAGS=-mod=readonly go bui
 # target's package set (docs/09 D3, §5.3).
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOFLAGS=-mod=readonly scripts/save-licenses.sh ./cmd/nyyrikkid /out/licenses
 
+# The AWS CLI for the executor image (docs/11 D12): the build pinned in
+# internal/awstarget/table/pin.txt, whose hash the tool checks. Everything in
+# it is AWS's; nothing is added or removed but the installer.
+FROM build AS awscli
+RUN case $TARGETARCH in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) exit 1 ;; esac \
+  && go run ./internal/awstarget/table/gen -unpack /out/awscli -arch "$arch" \
+  && cp LICENSE /out/awscli/licenses/aws-cli/LICENSE
+
+# The container that runs the AWS CLI (docs/11 D3), built with
+# --target aws-executor. base, not static: the CLI needs glibc. It runs as
+# another user than nyyrikkid, which it recognises by its user ID (D14).
+FROM gcr.io/distroless/base-debian12:nonroot@sha256:7f0c72cd138b442ae0deeb69c08b1acf5525439ba251a49ad93c320a061567e5 AS aws-executor
+COPY --from=awscli /out/awscli/aws-cli /opt/aws-cli
+COPY --from=awscli /out/awscli/licenses /usr/share/doc/nyyrikki/licenses
+COPY --from=build /out/licenses /usr/share/doc/nyyrikki/licenses
+COPY --from=build /out/nyyrikkid /usr/local/bin/nyyrikkid
+USER 65533:65533
+ENTRYPOINT ["/usr/local/bin/nyyrikkid", "aws-executor"]
+
+# The default target.
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/nyyrikkid /usr/local/bin/nyyrikkid
 COPY --from=build /out/licenses /usr/share/doc/nyyrikki/licenses

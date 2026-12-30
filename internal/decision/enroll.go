@@ -32,11 +32,17 @@ type EnrollRequest struct {
 	TokenSHA256 string
 }
 
+// maxEnrollWait caps the wait for an enrollment's approval. The
+// enrollment token lives 15 minutes, the setup script's request gives up
+// after as long, and the check that follows the approval needs the same
+// token still valid (docs/08 D7).
+const maxEnrollWait = 10 * time.Minute
+
 // DecideEnroll asks every human of the target to approve an enrollment
 // (docs/08 D7, §5.2): one approval and one prompt per human, all in one
 // group, so that the first valid tap settles every one of them and
-// edits every copy. The call waits up to approval.timeout and is settled
-// as any approval is (docs/02 D7). Once approved, and while the caller
+// edits every copy. The call waits up to approval.timeout, at most
+// maxEnrollWait, and is settled as any approval is (docs/02 D7). Once approved, and while the caller
 // still waits, issue runs: it makes and audits the certificate. A nil
 // error means issue succeeded for an approved enrollment; anything else
 // is a refusal, audited as host_enroll_denied with its code and detail,
@@ -84,7 +90,7 @@ func (p *Point) DecideEnroll(ctx context.Context, r EnrollRequest, issue func(ct
 		return deny(codes.New(codes.Unavailable, "the approval channel is unavailable"))
 	}
 
-	expires := p.now().Add(p.cfg.Approval.Timeout.D())
+	expires := p.now().Add(min(p.cfg.Approval.Timeout.D(), maxEnrollWait))
 	ids := make([]string, len(approvers))
 	for i := range ids {
 		ids[i] = "apr_" + ulid.Make().String()

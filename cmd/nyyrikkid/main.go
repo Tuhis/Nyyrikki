@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Tuhis/Nyyrikki/internal/awsexec"
 	"github.com/Tuhis/Nyyrikki/internal/config"
 	"github.com/Tuhis/Nyyrikki/internal/hostsetup"
 	"github.com/Tuhis/Nyyrikki/internal/kubectl"
@@ -25,6 +26,14 @@ func main() {
 	// own process (docs/04 D6).
 	if len(os.Args) > 1 && os.Args[1] == "kubectl-child" {
 		os.Exit(kubectl.ChildMain(os.Args[2:]))
+	}
+	// The container that runs the AWS CLI (docs/11 D3), and the child in
+	// which it confines each run (D13).
+	if len(os.Args) > 1 && os.Args[1] == "aws-executor" {
+		os.Exit(awsexec.ExecutorMain(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "aws-sandbox" {
+		os.Exit(awsexec.SandboxMain(os.Args[2:]))
 	}
 	// The SSH CA helper (docs/08 D2), an administrator's tool, and the
 	// chart's CA hook and CronJobs (D16). Without a subcommand, the

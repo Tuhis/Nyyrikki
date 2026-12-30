@@ -183,6 +183,23 @@ func TestEnrollDeniedExpiredWithdrawn(t *testing.T) {
 			t.Fatalf("expired audit %v", recs)
 		}
 	})
+	t.Run("wait capped below the token's life", func(t *testing.T) {
+		e := withEnrollTarget(newEnv(t))
+		e.cfg.Approval.Timeout = config.Duration(time.Hour)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		ch := e.enrollAsync(ctx, &issuer{})
+		owner, alice := e.enrollPrompts()
+		for _, p := range []approval.EnrollPrompt{owner, alice} {
+			if left := time.Until(p.ExpiresAt); left > 10*time.Minute || left < 9*time.Minute {
+				t.Errorf("the prompt expires in %v, want 10m", left)
+			}
+		}
+		cancel()
+		if err := waitErr(t, ch); codes.Of(err) != codes.Withdrawn {
+			t.Fatalf("err %v", err)
+		}
+	})
 	t.Run("caller gone", func(t *testing.T) {
 		e := withEnrollTarget(newEnv(t))
 		iss := &issuer{}

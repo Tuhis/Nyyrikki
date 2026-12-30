@@ -32,6 +32,7 @@ type Config struct {
 	Groups   []Group  `yaml:"groups"`
 	Telegram Telegram `yaml:"telegram"`
 	SSH      SSH      `yaml:"ssh"`
+	AWS      AWS      `yaml:"aws"`
 }
 
 // Server holds listeners, TLS and directories (docs/01 D10, D11).
@@ -95,26 +96,32 @@ type Target struct {
 	// SOPS is set for a SOPS target, instead of Kubernetes or SSH
 	// (docs/10 D1).
 	SOPS *SOPSTarget `yaml:"sops"`
+	// AWS is set for an AWS target, instead of the others (docs/11 D1).
+	AWS *AWSTarget `yaml:"aws"`
 }
 
-// Type is the target's type (codes.TypeKubernetes, codes.TypeSSH or
-// codes.TypeSOPS).
+// Type is the target's type (codes.TypeKubernetes, codes.TypeSSH,
+// codes.TypeSOPS or codes.TypeAWS).
 func (t *Target) Type() string {
 	switch {
 	case t.SSH != nil:
 		return typeSSH
 	case t.SOPS != nil:
 		return typeSOPS
+	case t.AWS != nil:
+		return typeAWS
 	}
 	return typeKubernetes
 }
 
-// The values of codes.TypeKubernetes, codes.TypeSSH and codes.TypeSOPS;
-// config doesn't import codes, and TestTypesMatchCodes keeps them equal.
+// The values of codes.TypeKubernetes, codes.TypeSSH, codes.TypeSOPS and
+// codes.TypeAWS; config doesn't import codes, and TestTypesMatchCodes
+// keeps them equal.
 const (
 	typeKubernetes = "kubernetes"
 	typeSSH        = "ssh"
 	typeSOPS       = "sops"
+	typeAWS        = "aws"
 )
 
 // SOPSTarget says which Google credential a SOPS target uses and which
@@ -381,7 +388,7 @@ func Defaults() *Config {
 			RuntimeDir:   "/run/nyyrikki",
 		},
 		Auth:     Auth{Scope: "nyyrikki"},
-		Approval: Approval{Timeout: Duration(3 * time.Minute)},
+		Approval: Approval{Timeout: Duration(time.Hour)},
 		Run: Run{
 			DefaultTimeout: Duration(60 * time.Second),
 			MaxTimeout:     Duration(10 * time.Minute),
@@ -390,6 +397,7 @@ func Defaults() *Config {
 		},
 		Telegram: Telegram{APIURL: "https://api.telegram.org"},
 		SSH:      SSH{ConnectTimeout: Duration(10 * time.Second), HostCertValidity: Duration(DefaultHostCertValidity)},
+		AWS:      AWS{ExecutorSocket: DefaultAWSExecutorSocket, MaxConcurrent: DefaultAWSMaxConcurrent},
 	}
 }
 
@@ -428,8 +436,8 @@ func (c *Config) Validate() error {
 		!(u.Scheme == "https" || u.Scheme == "http" && isLoopback(u.Hostname())) {
 		bad("telegram.api_url must be an https URL")
 	}
-	if t := c.Approval.Timeout.D(); t < 10*time.Second || t > 10*time.Minute {
-		bad("approval.timeout must be between 10s and 10m")
+	if t := c.Approval.Timeout.D(); t < 10*time.Second || t > time.Hour {
+		bad("approval.timeout must be between 10s and 1h")
 	}
 	if c.Run.DefaultTimeout <= 0 || c.Run.MaxTimeout < c.Run.DefaultTimeout {
 		bad("run.default_timeout must be positive and at most run.max_timeout")
@@ -491,6 +499,15 @@ func (c *Config) Validate() error {
 			if !humans[h] {
 				bad("targets[%d].humans names unknown human %q", i, h)
 			}
+		}
+		if t.AWS != nil {
+			if t.Kubernetes != (KubeTarget{}) || t.SSH != nil || t.SOPS != nil {
+				bad("targets[%d] has aws and another target type", i)
+			}
+			for _, e := range validateAWSTarget(t.AWS, t.Humans) {
+				bad("targets[%d].aws: %v", i, e)
+			}
+			continue
 		}
 		if t.SOPS != nil {
 			if t.Kubernetes != (KubeTarget{}) || t.SSH != nil {
@@ -567,6 +584,13 @@ func (c *Config) Validate() error {
 		}
 	} else if !reflectZeroSSH(&c.SSH) {
 		bad("ssh is set, but no target is an SSH target")
+	}
+	if c.hasAWS() {
+		for _, e := range validateAWS(&c.AWS) {
+			bad("aws: %v", e)
+		}
+	} else if c.AWS != Defaults().AWS {
+		bad("aws is set, but no target is an AWS target")
 	}
 	return errors.Join(errs...)
 }

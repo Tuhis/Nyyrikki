@@ -37,12 +37,12 @@ jobs:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup-go
         with:
           go-version: ${{ matrix.go }}
-          # The latest patch, not a cached one: govulncheck flags fixed
-          # standard-library vulnerabilities in older patches (docs/01 D1).
-          check-latest: true
+          # Pull requests only: main compiles everything itself, so it
+          # catches what a planted cache entry hid (docs/01 D18).
+          shared-build-cache: ${{ github.event_name == 'pull_request' }}
       - name: Build static binaries
         env:
           CGO_ENABLED: "0"
@@ -57,18 +57,32 @@ jobs:
       # (docs/10), and one link per CPU ran the runners out of disk (#75).
       - name: Test
         run: go test -race -count=1 -p 2 ./...
+      - if: always()
+        uses: ./.github/actions/save-go-modules
 
   gates:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    outputs:
+      cache-digest: ${{ steps.save-cache.outputs.digest }}
+      cache-size: ${{ steps.save-cache.outputs.size }}
+      cache-key: ${{ steps.save-cache.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup-go
         with:
-          go-version: "1.26.x"
-          check-latest: true
+          # The Go that ships (Dockerfile, release.yml): govulncheck judges
+          # its standard library.
+          go-version: "1.27.x"
       - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
         with:
           version: ${{ env.HELM_VERSION }}
+      # Pull requests only, and only what main compiled and signed; main
+      # itself compiles from cold (docs/01 D18, scripts/gates-cache.sh).
+      - name: Build cache from main
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/gates-cache.sh restore || echo "::warning::No build cache from main"
       - name: Install gate tools
         run: |
           go install honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION
@@ -87,6 +101,40 @@ jobs:
       - name: gates-selftest
         # Every gate must fail on its canary (docs/01 §5.6, G4).
         run: scripts/gates-selftest.sh
+      - id: save-cache
+        name: Save the build cache for pull requests
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/gates-cache.sh save || echo "::warning::The build cache wasn't saved"
+      - if: always()
+        uses: ./.github/actions/save-go-modules
+
+  # Signs what main's gates saved, then publishes it. Its own job, so that no
+  # job that runs the repository's code can sign (docs/01 D18).
+  gates-cache:
+    needs: gates
+    if: github.event_name == 'push' && needs.gates.outputs.cache-digest != ''
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      id-token: write      # the OIDC token the signature is made with
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: gates-build-cache
+          subject-digest: ${{ needs.gates.outputs.cache-digest }}
+          show-summary: false
+      - name: Publish
+        env:
+          DIGEST: ${{ needs.gates.outputs.cache-digest }}
+          SIZE: ${{ needs.gates.outputs.cache-size }}
+          KEY: ${{ needs.gates.outputs.cache-key }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: scripts/gates-cache.sh publish "$DIGEST" "$SIZE" "$KEY" "$BUNDLE"
 
   image:
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
@@ -115,3 +163,29 @@ jobs:
           n=$(find licenses -type f | wc -l)
           [ "$n" -gt 3 ] || { echo "only $n licence files"; exit 1; }
           echo "$n licence files"
+
+  aws-executor:
+    # docs/11 D3, G2, G3, G7, G13, G14: the second image, tested with the
+    # real AWS CLI in it. Its sandbox needs Landlock on the runner's kernel;
+    # without it the tests fail, they aren't skipped.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version: "1.27.x"
+      - name: Build the image
+        run: docker build --target aws-executor -t nyyrikki-aws-executor:ci .
+      - name: Holds the licence notices
+        # docs/11 §6, docs/09 D3. The image has no shell.
+        run: |
+          id=$(docker create nyyrikki-aws-executor:ci)
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/usr/share/doc/nyyrikki/licenses" licenses
+          for f in aws-cli/LICENSE aws-cli/THIRD_PARTY_LICENSES github.com/Tuhis/Nyyrikki/LICENSE go/LICENSE; do
+            test -s "licenses/$f" || { echo "missing $f"; exit 1; }
+          done
+      - name: Test it with the real CLI
+        run: scripts/aws-executor-test.sh nyyrikki-aws-executor:ci
+      - if: always()
+        uses: ./.github/actions/save-go-modules
