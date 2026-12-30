@@ -4,15 +4,27 @@
 # The build stage runs on the build host's platform and cross-compiles
 # (CGO is off and SQLite is pure Go), so a multi-platform build needs no
 # emulation.
+
+# What CI's runners have of this build's downloads (scripts/ci-image.sh): Go
+# modules in goproxy, the AWS CLI's zip in awscli. CI replaces this stage
+# with a build context of the same name. Everywhere else, the release
+# included, it is empty and the build downloads. Nothing in it is trusted.
+FROM scratch AS ci-cache
+
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 # go-licenses, for the licence notices (docs/09 D3). Keep the version equal
 # to GO_LICENSES_VERSION in .github/workflows/ci.yml; the CI image job
 # checks that they match. Built for the build host: it only runs here.
 ARG GO_LICENSES_VERSION=v2.0.1
-RUN GOBIN=/usr/local/bin go install github.com/google/go-licenses/v2@${GO_LICENSES_VERSION}
+# Go's own default. CI puts /ci-cache/goproxy in front of it; Go checks each
+# module against go.sum or the checksum database, wherever it is from.
+ARG GOPROXY=https://proxy.golang.org,direct
+RUN --mount=type=bind,from=ci-cache,target=/ci-cache \
+  GOBIN=/usr/local/bin go install github.com/google/go-licenses/v2@${GO_LICENSES_VERSION}
 COPY go.mod go.sum ./
-RUN go mod download && go mod verify
+RUN --mount=type=bind,from=ci-cache,target=/ci-cache \
+  go mod download && go mod verify
 COPY cmd ./cmd
 COPY internal ./internal
 # The SSH host setup script, embedded and served as is (docs/07 D16).
@@ -28,9 +40,13 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOFLAGS=-mod=readonly scripts/save-license
 
 # The AWS CLI for the executor image (docs/11 D12): the build pinned in
 # internal/awstarget/table/pin.txt, whose hash the tool checks. Everything in
-# it is AWS's; nothing is added or removed but the installer.
+# it is AWS's; nothing is added or removed but the installer. A zip from CI's
+# cache goes where the tool keeps its downloads: one with another hash is
+# downloaded again.
 FROM build AS awscli
-RUN case $TARGETARCH in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) exit 1 ;; esac \
+RUN --mount=type=bind,from=ci-cache,target=/ci-cache \
+  if [ -d /ci-cache/awscli ]; then mkdir -p /root/.cache && cp -r /ci-cache/awscli /root/.cache/nyyrikki-awscli; fi \
+  && case $TARGETARCH in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) exit 1 ;; esac \
   && go run ./internal/awstarget/table/gen -unpack /out/awscli -arch "$arch" \
   && cp LICENSE /out/awscli/licenses/aws-cli/LICENSE
 

@@ -391,7 +391,9 @@ These kinds of issue are always in scope:
   can't swap them; actions are pinned by commit SHA (docs/01 D18). The
   volume the CI jobs share is writable by every job in the pool, a pull
   request's included. Its Go modules are checked against `go.sum` or the
-  checksum database on each use. Its build cache can't be checked, so a
+  checksum database on each use, also in the image builds of `ci.yml`, and
+  its copy of the AWS CLI against the pinned hash. The release reads
+  nothing from the volume. The build cache there can't be checked, so a
   pull request can plant an entry that turns a later one's `build` jobs
   green. Only those jobs use it: `main` and the release compile
   everything themselves, and a pull request's `gates` starts from a

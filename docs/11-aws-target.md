@@ -381,7 +381,9 @@ Nothing reaches AWS before AW4.
   signature on both builds and that both have the same commands and
   models. The table is generated from the x86_64 build.
 - **The gate** is `scripts/gates.sh aws-table`. It downloads the pinned
-  build (80 MB), checks its hash and compares the content of the table,
+  build (80 MB; *2026-12-30*: in CI it is kept on the runners' shared
+  volume, for this gate and the executor image, docs/01 D18), checks its
+  hash and compares the content of the table,
   not the compressed file. Its four canaries each take one entry out of
   a reviewed list, which looks to the generator like a CLI update that
   brought something new (G10).
