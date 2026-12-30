@@ -438,3 +438,9 @@ the doc.
   cancels a call with the SDK's own client doesn't disconnect: it sends a
   notification. ([docs/02](02-gateway-core.md) M2, measured 2026-12-30 with
   v1.8.0)
+- **Cancelling a Go context cancels its children one after another.** What
+  one child releases when it is cut, a sibling can take before its own
+  context ends. A run that waited for a slot started that way after "End
+  now". Whoever takes over something shared must ask the parent, which ends
+  first: `Grant.Ended`, not the grant's context.
+  ([docs/11](11-aws-target.md) D15, seen in CI 2026-12-30)

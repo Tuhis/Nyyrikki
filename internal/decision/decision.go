@@ -573,6 +573,7 @@ func (p *Point) coveredByElevation(ctx context.Context, r RunRequest, h *config.
 	spec.CoveredBy = codes.CoveredElevation
 	spec.ElevationID = id
 	spec.NotAfter = expires
+	spec.Elevation = le.ctx
 	return grant.New(gctx, cancel, spec), "", nil
 }
 

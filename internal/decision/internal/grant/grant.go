@@ -28,6 +28,9 @@ type Spec struct {
 	Human            string
 	AgentKey         string
 	ClientID         string
+	// Elevation is the context of the elevation that covers the run, which
+	// the grant's own derives from; nil for a one-off grant.
+	Elevation context.Context
 }
 
 // Grant is the decision point's permission to run exactly one canonical
@@ -57,6 +60,18 @@ func End(g *Grant, cause error) {
 // Context ends when what covers the grant ends (elevation expiry or end,
 // or the release of a one-off grant).
 func (g *Grant) Context() context.Context { return g.ctx }
+
+// Ended reports whether what covers the grant has ended. An elevation's end
+// reaches its grants one after another, so one run may be cut while
+// another's Context is still live. A runner that waited for something a cut
+// run gives back has to ask Ended before it starts: that sees the
+// elevation's end first. Once it is true, Context has ended as well.
+func (g *Grant) Ended() bool {
+	if e := g.spec.Elevation; e != nil && e.Err() != nil {
+		<-g.ctx.Done() // on its way
+	}
+	return g.ctx.Err() != nil
+}
 
 // Release ends the grant's context. The runner calls it when the run is
 // over; calling it more than once is harmless.
