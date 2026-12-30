@@ -24,6 +24,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
@@ -220,7 +221,7 @@ func checkName(name, namespace string, release *string) error {
 		}
 	}
 	if release != nil {
-		if errs := validation.IsValidLabelValue(*release); len(errs) > 0 || *release == "" {
+		if errs := content.IsLabelValue(*release); len(errs) > 0 || *release == "" {
 			return fmt.Errorf("--release %q: must be a label value", *release)
 		}
 	}
