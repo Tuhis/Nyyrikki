@@ -101,22 +101,34 @@ configuration, give its ARN here or attach it to
 `module.nyyrikki.human_role_names["owner"]`.
 
 The boundary holds even if a policy says more, `AdministratorAccess`
-included. A human's role can't:
+included. A human's role itself can't:
 
-- **assume another role or make another session**;
-- **write to IAM, Organizations, IAM Identity Center or IAM Roles
-  Anywhere**. Reading them works. This also stops commands that need IAM
-  on the way, such as a CloudFormation stack that creates a role, or a
-  service's first use in an account when it needs a service-linked role.
-  Do those with your own login;
+- **assume another role or make another session**, or get a sign-in token;
+- **write to IAM, Organizations, IAM Identity Center, IAM Roles Anywhere
+  or the account's own settings**. Reading most of them works. This also
+  stops a service's first use in an account when it needs a
+  service-linked role. Make that role with your own login;
 - **pass a role to a service**, as `lambda create-function --role` does,
   except the ones you list in `passable_role_arns`. Whatever a listed
   role may do, a command can do through the service, so list only roles
-  that may do less than you would approve.
+  that may do less than you would approve;
+- **change CloudFormation stacks**, or resources through the Cloud Control
+  API (`aws cloudcontrol`). Set `allow_cloudformation_changes = true` to
+  allow both. First check your stacks: one that has a service role runs
+  with that role for whoever updates it, whatever `passable_role_arns`
+  says. CDK's stacks have one with `AdministratorAccess` by default, so
+  one `update-stack` can then create an IAM user and its key.
 
-It doesn't stop other lasting changes, such as a bucket policy that lets
-another account in ([docs/11](../11-aws-target.md) §6). If you grant
-those services, the approver has to look for that.
+**A service that already has a powerful role is a way past all of this.**
+`lambda update-function-code` on a function whose role can write IAM lets
+the new code do so, and CodeBuild, `ssm send-command` and Service Catalog
+have the same problem. The boundary can't stop it without blocking those
+services. Leave them out of the human's policies where such roles exist,
+or limit the policies to resources that have weak ones.
+
+It doesn't stop other lasting changes either, such as a bucket policy
+that lets another account in ([docs/11](../11-aws-target.md) §6). If you
+grant those services, the approver has to look for that.
 
 Nyyrikki doesn't check the boundary. `terraform plan` shows whether
 someone has changed what the module made; it doesn't show policies that

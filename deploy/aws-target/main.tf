@@ -21,6 +21,14 @@ locals {
     }]
   })
 
+  # Services that make or give out access: identities, their permissions,
+  # sessions, and the account itself, whose root user's address can be
+  # changed.
+  access_services = [
+    "account:*", "account-access:*", "iam:*", "identity-sync:*", "identitystore:*", "organizations:*",
+    "rolesanywhere:*", "signin:*", "sso:*", "sso-directory:*", "sso-oauth:*", "sts:*",
+  ]
+
   # By position: a policy made in the same plan has no ARN yet.
   attachments = merge([for id, h in var.humans : {
     for i, arn in h.policy_arns : "${id}/${i}" => { human = id, arn = arn }
@@ -128,13 +136,15 @@ resource "aws_iam_policy" "boundary" {
         # listed below, so an action AWS adds to them isn't allowed.
         Sid       = "EverythingButAccess"
         Effect    = "Allow"
-        NotAction = ["iam:*", "organizations:*", "sts:*", "sso:*", "sso-directory:*", "identitystore:*", "rolesanywhere:*"]
+        NotAction = concat(local.access_services, var.allow_cloudformation_changes ? [] : ["cloudformation:*"])
         Resource  = "*"
       },
       {
         Sid    = "ReadAccess"
         Effect = "Allow"
         Action = [
+          "account:Get*", "account:List*",
+          "cloudformation:Describe*", "cloudformation:Detect*", "cloudformation:Get*", "cloudformation:List*", "cloudformation:ValidateTemplate",
           "iam:Generate*", "iam:Get*", "iam:List*", "iam:Simulate*",
           "identitystore:Describe*", "identitystore:Get*", "identitystore:List*",
           "organizations:Describe*", "organizations:List*",
@@ -145,11 +155,17 @@ resource "aws_iam_policy" "boundary" {
         Resource = "*"
       },
       {
-        # Denied, not only left out: a role whose trust policy names a
-        # session of this one would get past a boundary that leaves it out.
-        Sid      = "NoOtherSessions"
-        Effect   = "Deny"
-        Action   = ["sts:AssumeRole*", "sts:AssumeRoot", "sts:GetFederationToken", "sts:GetSessionToken"]
+        # Denied, not only left out: a resource's own policy, such as
+        # another role's trust policy, gets past a boundary that leaves it
+        # out if it names a session of this role, or everyone with a
+        # condition on this role.
+        Sid    = "NoOtherSessions"
+        Effect = "Deny"
+        Action = [
+          "signin:AuthorizeOAuth2Access", "signin:Create*Token",
+          "sso-oauth:CreateToken*",
+          "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials",
+        ]
         Resource = "*"
       },
       ], length(var.passable_role_arns) == 0 ? [] : [

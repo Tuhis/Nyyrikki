@@ -157,7 +157,8 @@ run "boundary" {
   assert {
     condition = (
       toset(jsondecode(aws_iam_policy.boundary.policy).Statement[0].NotAction) == toset([
-      "iam:*", "organizations:*", "sts:*", "sso:*", "sso-directory:*", "identitystore:*", "rolesanywhere:*"]) &&
+        "account:*", "account-access:*", "cloudformation:*", "iam:*", "identity-sync:*", "identitystore:*",
+      "organizations:*", "rolesanywhere:*", "signin:*", "sso:*", "sso-directory:*", "sso-oauth:*", "sts:*"]) &&
       jsondecode(aws_iam_policy.boundary.policy).Statement[0].Effect == "Allow"
     )
     error_message = "The boundary must leave out the services that give out access."
@@ -165,18 +166,32 @@ run "boundary" {
   # Only reads of those services: nothing that writes, and no iam:PassRole.
   assert {
     condition = alltrue([for a in jsondecode(aws_iam_policy.boundary.policy).Statement[1].Action : can(regex(
-      "^(iam:(Generate|Get|List|Simulate)|(identitystore|organizations|rolesanywhere|sso):(Describe|Get|List))\\*$|^sts:(DecodeAuthorizationMessage|GetAccessKeyInfo|GetCallerIdentity)$", a
+      "^(iam:(Generate|Get|List|Simulate)|cloudformation:Detect|(account|cloudformation|identitystore|organizations|rolesanywhere|sso):(Describe|Get|List))\\*$|^cloudformation:ValidateTemplate$|^sts:(DecodeAuthorizationMessage|GetAccessKeyInfo|GetCallerIdentity)$", a
     ))])
     error_message = "The boundary allows more than reading of a service that gives out access."
   }
   assert {
     condition = jsondecode(aws_iam_policy.boundary.policy).Statement[2] == {
-      Sid      = "NoOtherSessions"
-      Effect   = "Deny"
-      Action   = ["sts:AssumeRole*", "sts:AssumeRoot", "sts:GetFederationToken", "sts:GetSessionToken"]
+      Sid    = "NoOtherSessions"
+      Effect = "Deny"
+      Action = ["signin:AuthorizeOAuth2Access", "signin:Create*Token", "sso-oauth:CreateToken*",
+      "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials"]
       Resource = "*"
     }
     error_message = "The boundary must deny making other sessions."
+  }
+}
+
+# docs/11 OD11: only when the operator asks for it, and nothing else with it.
+run "cloudformation_changes" {
+  variables {
+    allow_cloudformation_changes = true
+  }
+  assert {
+    condition = toset(jsondecode(aws_iam_policy.boundary.policy).Statement[0].NotAction) == toset([
+      "account:*", "account-access:*", "iam:*", "identity-sync:*", "identitystore:*",
+    "organizations:*", "rolesanywhere:*", "signin:*", "sso:*", "sso-directory:*", "sso-oauth:*", "sts:*"])
+    error_message = "Only CloudFormation may be added to what the boundary allows."
   }
 }
 

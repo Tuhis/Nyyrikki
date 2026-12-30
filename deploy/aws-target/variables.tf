@@ -84,6 +84,12 @@ variable "passable_role_arns" {
   }
 }
 
+variable "allow_cloudformation_changes" {
+  description = "Lets the humans' roles change CloudFormation stacks, and resources through the Cloud Control API, if their policies allow it too. A stack that has a service role runs with that role for whoever updates it, whatever passable_role_arns says. With a powerful one, as CDK's by default, one command can create an IAM user with a key."
+  type        = bool
+  default     = false
+}
+
 variable "tags" {
   description = "Tags for everything the module creates."
   type        = map(string)
