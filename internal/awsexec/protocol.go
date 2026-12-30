@@ -112,9 +112,11 @@ type request struct {
 }
 
 type result struct {
-	Code  int    `json:"code"`
+	Code  *int   `json:"code,omitempty"`
 	Error string `json:"error,omitempty"` // a Detail; then there is no code
 }
+
+func exited(code int) result { return result{Code: &code} }
 
 var (
 	errFrame   = errors.New("malformed message")
@@ -169,6 +171,10 @@ func readJSON(r io.Reader, k kind, v any) error {
 	if err != nil {
 		return err
 	}
+	return decode(b, v)
+}
+
+func decode(b []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if dec.Decode(v) != nil || dec.InputOffset() != int64(len(b)) {

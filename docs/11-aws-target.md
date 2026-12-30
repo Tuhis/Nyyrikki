@@ -447,12 +447,23 @@ Nothing reaches AWS before AW4.
   answering `sandbox_unavailable` instead of exiting, which would take the
   pod, and every other target, out of service (§9).
 - **The child confines itself**: `nyyrikkid` starts itself as
-  `aws-sandbox`, restricts its thread and then becomes the CLI. It says
-  why it couldn't over a pipe that closes when the CLI starts, so a failed
-  sandbox can't be taken for a failed command.
-- **More than D13 asks**: no core files, which would hold the session; no
+  `aws-sandbox`, restricts its thread and then becomes the CLI. Over a pipe
+  that closes when the CLI starts, it says that it is confined, or why it
+  couldn't be. A child that ends without a word, killed for memory for
+  example, is `sandbox_unavailable` too and not a finished command. Only a
+  kill in the instant between that message and the CLI's start would be
+  taken for the CLI's own end, with exit code 137.
+- **An exit code means the output is complete.** The executor copies the
+  output until its end, however slow the client is. If the run's deadline
+  comes first, the result is `executor_deadline`, even if the CLI had
+  ended. A client that takes nothing can't hold up the end of a run.
+- **More than D13 asks**: no core dumps, which would hold the session; no
   listening on TCP ports (ABI 4); no abstract Unix sockets (ABI 6).
   Landlock's TCP rule doesn't cover MPTCP, so the second isn't relied on.
+  The core limit is 1 and not 0, because Linux ignores 0 when the node
+  pipes dumps to a program, as `systemd-coredump` does. A node that sends
+  them to a socket instead (possible from Linux 6.16) ignores both: root
+  on the node could then read the session, as it can anyway.
 - **D4's environment has `LANG=C.UTF-8` too**, so that the CLI reads its
   arguments as UTF-8.
 - **A cut kills the process group** (D10). A program that left it, with

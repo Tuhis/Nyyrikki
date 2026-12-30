@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -26,8 +27,8 @@ const (
 	handshakeTimeout = 10 * time.Second
 	// versionTimeout bounds "aws --version", which is slow the first time.
 	versionTimeout = 60 * time.Second
-	// outputDelay is how long output may stay open after the CLI ended,
-	// held by something it started.
+	// outputDelay is how long the last output may take after the run's
+	// context ended.
 	outputDelay = time.Second
 )
 
@@ -177,13 +178,14 @@ func (e *Executor) serve(ctx context.Context, conn *net.UnixConn) {
 		conn.Read(make([]byte, 1)) //nolint:errcheck // any outcome ends the run
 		cancel()
 	}()
-	var mu sync.Mutex
-	out := func(k kind) io.Writer { return &frameWriter{conn: conn, mu: &mu, kind: k, fail: cancel} }
-	res := e.run(ctx, in, out(kindStdout), out(kindStderr))
-	// First, because output that the client doesn't take holds the lock.
+	// A client that doesn't take the output can't hold up the end of the run.
+	context.AfterFunc(ctx, func() { conn.SetWriteDeadline(time.Now().Add(outputDelay)) }) //nolint:errcheck // writes report it
+	out := &output{conn: conn, fail: cancel}
+	res := e.run(ctx, in, frameWriter{out, kindStdout}, frameWriter{out, kindStderr})
+	if out.broken { // perhaps in the middle of a message
+		return
+	}
 	deadline(handshakeTimeout)
-	mu.Lock()
-	defer mu.Unlock()
 	writeJSON(conn, kindResult, res) //nolint:errcheck // the client may be gone
 }
 
@@ -205,23 +207,28 @@ func peerUID(conn *net.UnixConn) (uint32, error) {
 	return cred.Uid, nil
 }
 
-// frameWriter sends output in frames. A client that doesn't take it ends
-// the run at its deadline.
-type frameWriter struct {
-	conn net.Conn
-	mu   *sync.Mutex // one for both streams
-	kind kind
-	fail func()
+// output is the connection while a run writes to it. A write that fails
+// ends the run.
+type output struct {
+	conn   net.Conn
+	fail   func()
+	mu     sync.Mutex // one for both streams
+	broken bool
 }
 
-func (w *frameWriter) Write(b []byte) (int, error) {
+type frameWriter struct {
+	*output
+	kind kind
+}
+
+func (w frameWriter) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	n := 0
 	for n < len(b) {
 		c := b[n:min(len(b), n+maxChunk)]
-		w.mu.Lock()
-		err := writeFrame(w.conn, w.kind, c)
-		w.mu.Unlock()
-		if err != nil {
+		if err := writeFrame(w.conn, w.kind, c); err != nil {
+			w.broken = true
 			w.fail()
 			return n, err
 		}
@@ -248,8 +255,8 @@ func (e *Executor) cliVersion(ctx context.Context) (version, detail string) {
 	switch {
 	case res.Error != "":
 		return "", res.Error
-	case res.Code != 0 || m == nil:
-		e.Log.Error("aws executor: the CLI doesn't tell its version", "code", res.Code)
+	case *res.Code != 0 || m == nil:
+		e.Log.Error("aws executor: the CLI doesn't tell its version", "code", *res.Code)
 		return "", DetailStart
 	}
 	e.version = string(m[1])
@@ -305,17 +312,36 @@ func (e *Executor) run(ctx context.Context, r Request, stdout, stderr io.Writer)
 		return failed(DetailStart, "pipe", err)
 	}
 	defer status.Close() //nolint:errcheck // only read
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		statusW.Close() //nolint:errcheck // unused
+		return failed(DetailStart, "pipe", err)
+	}
+	defer outR.Close() //nolint:errcheck // only read
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		statusW.Close() //nolint:errcheck // unused
+		outW.Close()    //nolint:errcheck // unused
+		return failed(DetailStart, "pipe", err)
+	}
+	defer errR.Close() //nolint:errcheck // only read
+	closeW := func() {
+		for _, f := range []*os.File{statusW, outW, errW} {
+			f.Close() //nolint:errcheck // the child has them
+		}
+	}
 
 	spec := e.spec
 	spec.Program, spec.CLI, spec.Dir = filepath.Join(e.CLI, "aws"), e.CLI, dir
 	arg, err := json.Marshal(spec)
 	if err != nil {
+		closeW()
 		return failed(DetailStart, "spec", err)
 	}
 	cmd := exec.CommandContext(ctx, "/proc/self/exe", append([]string{sandboxCommand, string(arg)}, r.Argv...)...) //nolint:gosec // this program
 	cmd.Dir = dir
 	cmd.Env = append(childEnv(e.CLI, dir, r), e.extraEnv...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, outW, errW
 	cmd.ExtraFiles = []*os.File{statusW}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
@@ -324,32 +350,49 @@ func (e *Executor) run(ctx context.Context, r Request, stdout, stderr io.Writer)
 		}
 		return os.ErrProcessDone
 	}
-	cmd.WaitDelay = outputDelay
 	err = cmd.Start()
-	statusW.Close() //nolint:errcheck // the child has it
+	closeW()
 	if err != nil {
 		if ctx.Err() != nil {
 			return result{Error: DetailDeadline}
 		}
 		return failed(DetailStart, "process", err)
 	}
+	// Copied here and not by os/exec, which would cut the output short when
+	// the client is slow, or wait for the client without a limit.
+	defer context.AfterFunc(ctx, func() {
+		t := time.Now().Add(outputDelay)
+		outR.SetReadDeadline(t) //nolint:errcheck // a pipe has deadlines
+		errR.SetReadDeadline(t) //nolint:errcheck // as above
+	})()
+	var copies sync.WaitGroup
+	var outErr, errErr error
+	copies.Go(func() { _, outErr = io.Copy(stdout, outR) })
+	copies.Go(func() { _, errErr = io.Copy(stderr, errR) })
+
 	// Ends when the CLI starts, or the child ends without that.
-	why, _ := io.ReadAll(io.LimitReader(status, 512)) //nolint:errcheck // empty means started
+	said, _ := io.ReadAll(io.LimitReader(status, 512)) //nolint:errcheck // judged by its content
+	why, ok := strings.CutPrefix(string(said), confined)
 	err = cmd.Wait()
+	// Closes what the CLI left open, so that the copies end.
 	e.reap(cmd.Process.Pid)
-	var exit *exec.ExitError
-	switch {
-	case len(why) > 0:
-		return failed(DetailSandbox, "sandbox", errors.New(string(why)))
-	case ctx.Err() != nil && (cmd.ProcessState == nil || !cmd.ProcessState.Exited()):
-		return result{Error: DetailDeadline}
-	case cmd.ProcessState == nil, err != nil && !errors.As(err, &exit) && !errors.Is(err, exec.ErrWaitDelay):
+	copies.Wait()
+	if cmd.ProcessState == nil {
 		return failed(DetailStart, "wait", err)
 	}
-	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-		return result{Code: 128 + int(ws.Signal())}
+	ws, _ := cmd.ProcessState.Sys().(syscall.WaitStatus)
+	switch {
+	case ctx.Err() != nil && (!ok || ws.Signaled()), outErr != nil, errErr != nil:
+		// The output ends early only with the run's context.
+		return result{Error: DetailDeadline}
+	case !ok:
+		return failed(DetailSandbox, "sandbox", fmt.Errorf("%s: %s", cmd.ProcessState, why))
+	case why != "":
+		return failed(DetailStart, "exec", errors.New(why))
+	case ws.Signaled():
+		return exited(128 + int(ws.Signal()))
 	}
-	return result{Code: cmd.ProcessState.ExitCode()}
+	return exited(cmd.ProcessState.ExitCode())
 }
 
 // reap kills what is left of a run's process group and collects it, so that

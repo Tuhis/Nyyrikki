@@ -2,7 +2,6 @@ package awsexec
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -76,13 +75,13 @@ func (c Client) Run(ctx context.Context, r Request, stdout, stderr io.Writer) (i
 			_, err = stderr.Write(body)
 		default:
 			var res result
-			if json.Unmarshal(body, &res) != nil {
+			if decode(body, &res) != nil || res.Error == "" && res.Code == nil {
 				return fail(DetailExecutor)
 			}
 			switch res.Error {
 			case "":
 				// Ended by itself, even if ctx has ended since.
-				return res.Code, nil
+				return *res.Code, nil
 			case DetailSandbox, DetailStart, DetailDeadline:
 				return fail(res.Error)
 			}

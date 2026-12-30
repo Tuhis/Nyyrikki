@@ -25,6 +25,10 @@ import (
 // The test binary is also the executor's child, and a stub of the CLI.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == sandboxCommand {
+		if os.Getenv("TEST_DIE_EARLY") != "" {
+			unix.Kill(os.Getpid(), unix.SIGKILL)
+			time.Sleep(time.Minute)
+		}
 		os.Exit(SandboxMain(os.Args[2:]))
 	}
 	if filepath.Base(os.Args[0]) == "aws" {
@@ -56,6 +60,17 @@ func stub(args []string) int {
 		fmt.Fprintln(os.Stderr, "to stderr") // with coverage, Go adds a line of its own
 		n, _ := strconv.Atoi(args[1])
 		return n
+	case "corelimit":
+		var l unix.Rlimit
+		if err := unix.Getrlimit(unix.RLIMIT_CORE, &l); err != nil {
+			return check(err)
+		}
+		fmt.Println(l.Cur, l.Max)
+	case "spill": // more than the socket takes, then the end
+		n, _ := strconv.Atoi(args[1])
+		os.Stdout.Write(bytes.Repeat([]byte("x"), n))
+		code, _ := strconv.Atoi(args[2])
+		return code
 	case "count":
 		fmt.Println(len(args)-1, len(strings.Join(args[1:], "")))
 	case "die":
@@ -247,6 +262,10 @@ func TestRun(t *testing.T) {
 	if out, _, _, err := h.try(t.Context(), "", args...); out != "100 800000\n" || err != nil {
 		t.Errorf("large arguments: %q %v", out, err)
 	}
+	// 1, not 0: see sandbox.
+	if out, _, _, err := h.try(t.Context(), "", "corelimit"); out != "1 1\n" || err != nil {
+		t.Errorf("core limit: %q %v", out, err)
+	}
 	if out, _, _, err := h.try(t.Context(), "", "copy"); out != "" || err != nil {
 		t.Errorf("empty stdin: %q %v", out, err)
 	}
@@ -421,9 +440,121 @@ func TestCuts(t *testing.T) {
 			t.Error("no error")
 		}
 	})
+	t.Run("a client that doesn't read", func(t *testing.T) {
+		h.raw(t, 1000, "flood") // stays open, and isn't read
+		for range 1000 {
+			d, err := os.ReadDir(h.RunDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(d) == 0 {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Error("the run's directory is still there")
+	})
 	// The harness checks that no directory is left. Other runs work.
 	if _, _, code, err := h.try(t.Context(), "", "exit", "3"); code != 3 || err != nil {
 		t.Errorf("afterwards: %d %v", code, err)
+	}
+}
+
+// raw starts a run without the client, once the executor knows the CLI's
+// version, and returns when its directory is there.
+func (h *harness) raw(t *testing.T, timeoutMS int64, argv ...string) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("unix", h.client.Socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	var mine hello
+	if err := errors.Join(writeJSON(conn, kindHello, hello{Protocol: Protocol}), readJSON(conn, kindHello, &mine),
+		writeJSON(conn, kindRequest, request{Argv: argv, Region: "r", Session: testSession, TimeoutMS: timeoutMS}), writeFrame(conn, kindStdin, nil)); err != nil {
+		t.Fatal(err)
+	}
+	for range 500 {
+		if d, _ := os.ReadDir(h.RunDir); len(d) > 0 {
+			return conn
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the run didn't start")
+	return nil
+}
+
+// Output is complete if there is an exit code, however slow the client is.
+func TestSlowClient(t *testing.T) {
+	h := start(t, nil)
+	const size = 600 << 10 // more than the socket holds
+	for _, code := range []int{0, 7} {
+		t.Run(fmt.Sprint("exit ", code), func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			out := &slowWriter{}
+			got, err := h.client.Run(ctx, Request{Argv: []string{"spill", fmt.Sprint(size), fmt.Sprint(code)}, Region: "r", Session: testSession}, out, io.Discard)
+			if got != code || err != nil || out.n != size {
+				t.Errorf("%d %v with %d bytes, want %d with %d", got, err, out.n, code, size)
+			}
+		})
+	}
+}
+
+// slowWriter takes the first output only after the CLI has long ended, and
+// again when only what was in the CLI's pipe is left.
+type slowWriter struct{ n int }
+
+func (w *slowWriter) Write(b []byte) (int, error) {
+	before := w.n
+	w.n += len(b)
+	const late = 300 << 10
+	if before == 0 || before < late && w.n >= late {
+		time.Sleep(3 * outputDelay)
+	}
+	return len(b), nil
+}
+
+// A child that ends before the CLI starts isn't a finished command.
+func TestNotStarted(t *testing.T) {
+	t.Run("killed", func(t *testing.T) {
+		h := start(t, func(e *Executor) { e.extraEnv = []string{"TEST_DIE_EARLY=1"} })
+		h.mu.Lock()
+		h.version = stubVersion
+		h.mu.Unlock()
+		if _, _, code, err := h.try(t.Context(), "", "env"); detail(err) != DetailSandbox {
+			t.Errorf("%d %v", code, err)
+		}
+	})
+	t.Run("no CLI", func(t *testing.T) {
+		h := start(t, func(e *Executor) { e.CLI = t.TempDir() })
+		if _, _, code, err := h.try(t.Context(), "", "env"); detail(err) != DetailStart {
+			t.Errorf("%d %v", code, err)
+		}
+	})
+}
+
+// Every restriction, by Landlock version, on any kernel.
+func TestRestrictions(t *testing.T) {
+	const (
+		refer, truncate, ioctl, resolve = 1 << 13, 1 << 14, 1 << 15, 1 << 16
+		bind, sockets, signals          = 1, 1, 2
+	)
+	first := uint64(1<<13 - 1)
+	for abi, want := range map[int]unix.LandlockRulesetAttr{
+		1: {Handled_access_fs: first},
+		2: {Handled_access_fs: first | refer},
+		3: {Handled_access_fs: first | refer | truncate},
+		4: {Handled_access_fs: first | refer | truncate, Handled_access_net: bind},
+		5: {Handled_access_fs: first | refer | truncate | ioctl, Handled_access_net: bind},
+		6: {Handled_access_fs: first | refer | truncate | ioctl, Handled_access_net: bind, Scoped: sockets | signals},
+		8: {Handled_access_fs: first | refer | truncate | ioctl, Handled_access_net: bind, Scoped: sockets | signals},
+		9: {Handled_access_fs: first | refer | truncate | ioctl | resolve, Handled_access_net: bind, Scoped: sockets | signals},
+	} {
+		if got := restrictions(abi); got != want {
+			t.Errorf("ABI %d: %+v, want %+v", abi, got, want)
+		}
 	}
 }
 

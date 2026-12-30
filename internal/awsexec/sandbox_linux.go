@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"runtime"
@@ -17,9 +18,12 @@ import (
 // itself: the child that confines itself and becomes the CLI (docs/11 D13).
 const sandboxCommand = "aws-sandbox"
 
-// statusFD is where the child says why the CLI wasn't started. It closes
-// when the CLI starts.
-const statusFD = 3
+// statusFD is where the child says how far it got: confined once it is, and
+// then or instead why the CLI wasn't started. It closes when the CLI starts.
+const (
+	statusFD = 3
+	confined = "confined\n"
+)
 
 type sandboxSpec struct {
 	Program string `json:"program"`
@@ -41,13 +45,16 @@ type sandboxSpec struct {
 // that failed.
 func SandboxMain(args []string) int {
 	status := os.NewFile(statusFD, "status")
-	if err := sandbox(args); err != nil && status != nil {
-		fmt.Fprint(status, err) //nolint:errcheck // the exit code says it too
+	if status == nil {
+		return 1
+	}
+	if err := sandbox(args, status); err != nil {
+		fmt.Fprint(status, err) //nolint:errcheck // without the marker it's a failure too
 	}
 	return 1
 }
 
-func sandbox(args []string) error {
+func sandbox(args []string, status io.Writer) error {
 	unix.CloseOnExec(statusFD)
 	if len(args) == 0 {
 		return errors.New("no spec")
@@ -56,8 +63,11 @@ func sandbox(args []string) error {
 	if err := json.Unmarshal([]byte(args[0]), &s); err != nil {
 		return errors.New("bad spec")
 	}
-	// A core file would have the session in it.
-	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
+	// A core dump would have the session in it. 1 is too small for a file,
+	// and is the only limit that also stops the kernel from piping the dump
+	// to a program on the node: it ignores 0 there (fs/coredump.c in Linux).
+	// Nothing stops a node that sends dumps to a socket (Linux 6.16).
+	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{Cur: 1, Max: 1}); err != nil {
 		return fmt.Errorf("rlimit: %w", err)
 	}
 	// Landlock confines the thread that asks for it, and execve keeps the
@@ -65,6 +75,9 @@ func sandbox(args []string) error {
 	runtime.LockOSThread()
 	if err := confine(s); err != nil {
 		return err
+	}
+	if _, err := io.WriteString(status, confined); err != nil {
+		return fmt.Errorf("status: %w", err)
 	}
 	if err := syscall.Exec(s.Program, append([]string{s.Program}, args[1:]...), os.Environ()); err != nil { //nolint:gosec // the executor's own spec
 		return fmt.Errorf("exec: %w", err)
