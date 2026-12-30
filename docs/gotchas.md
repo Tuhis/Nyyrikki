@@ -412,6 +412,22 @@ the doc.
   (role chaining), whatever the role's own maximum is. A longer
   `DurationSeconds` is refused, not shortened.
   ([docs/11](11-aws-target.md) M16, read)
+- **Leaving an action out of an AWS permissions boundary doesn't always
+  block it.** In the same account, a resource's policy, such as another
+  role's trust policy, gets past that if it names a session of the bounded
+  role, or allows `*` with an `aws:PrincipalArn` condition on the role.
+  Only an explicit deny in the boundary stops it. Naming the role itself
+  as the principal doesn't get past it.
+  ([docs/11](11-aws-target.md) §10, read)
+- **An IAM user's key can be turned into a session of up to 36 hours that
+  may outlive the key.** `sts:GetSessionToken` needs no permission and no
+  policy can deny it. Deny what matters when `aws:TokenIssueTime` is
+  present, which it is only for temporary credentials.
+  ([docs/11](11-aws-target.md) §10, read)
+- **A CloudFormation stack's service role works for whoever updates the
+  stack**, without `iam:PassRole`, and it can't be removed from the stack.
+  CDK's has `AdministratorAccess` by default.
+  ([docs/11](11-aws-target.md) OD11, read)
 - **The AWS SDK for Go reads some settings from the environment only
   through its `config` package.** An `aws.Config` built by hand ignores
   `AWS_ENDPOINT_URL_STS`, but its default HTTP client still takes a proxy

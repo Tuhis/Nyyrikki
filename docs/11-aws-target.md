@@ -1,10 +1,9 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
 **Status**: approved 2026-12-29 (#92), owner decisions OD1–OD9 taken the
-same day and OD10 on 2026-12-30. AW1–AW4 are implemented (§10), and of
-AW5 the chart and the release; its Terraform module, setup doc and manual
-check are open, and so is AW6. Open too: M15's federation route and M17, which need a real
-AWS account. Status lives in [`ROADMAP.md`](../ROADMAP.md).
+same day, OD10 and OD11 on 2026-12-30. AW1–AW4 are implemented (§10), and of
+AW5 everything but its manual check, which is open, and so is AW6. Open
+too: M15's federation route and M17, which need a real AWS account. Status lives in [`ROADMAP.md`](../ROADMAP.md).
 
 Chunks **AW1–AW6** (`AW` = AWS; unused).
 
@@ -99,6 +98,7 @@ documentation, read the same day.
 | OD8 | What form does the AWS-side setup ship in: Terraform, CloudFormation or a script? | **Terraform** (owner, 2026-12-29). The roles and their boundary are part of the security design, so a change to them should be shown before it is applied, and drift should be visible. |
 | OD9 | AWS marks some parameters as sensitive that hold the code or commands to run, such as `ssm send-command --parameters` and `stepfunctions --definition`. Hide them like the others, or show them? | **Show them** (owner, 2026-12-29, review of #94). An approver who sees only a size and a hash approves blind. A reviewed list names these parameters, and anything else that is marked stays hidden, among it the arguments and input of what runs. Accepted: a password written inside such a script reaches Telegram and the audit log, as it does in an SSH command. |
 | OD10 | M20's four commands (`codebuild batch-get-projects`, `eks describe-cluster`, `delete-cluster` and `deregister-cluster`) aren't confirmed on a real account not to show a credential. Test them, refuse them, or allow them as they are? | **Allow them without the test** (owner, 2026-12-30). What was read (M20) points the same way for all four, and `describe-cluster` is a common command. If one does show the credential, it goes to the agent after an approval or under an elevation, as with any command D7's list misses (§6); it is then added to that list. |
+| OD11 | A CloudFormation stack that has a service role runs with it for whoever updates the stack, without `iam:PassRole` (AWS documentation, "CloudFormation service role"). CDK's has `AdministratorAccess` by default. So a human's role that may change stacks can create an IAM user and its key through one, past the boundary. AWS has no condition that tells such stacks apart. Block CloudFormation changes, or allow and document them? | **Block them in the boundary, unless the operator opts in** with the module's `allow_cloudformation_changes` (owner, 2026-12-30, review of #113). Reading stacks works. This blocks changes through the Cloud Control API too, which has the same permissions. |
 
 ## 4. Decisions
 
@@ -228,7 +228,8 @@ those as a sign of an old client and accepts the token for up to a year.
 ### 5.5 Setting AWS up
 
 `docs/setup/aws.md` and a Terraform module in `deploy/aws-target/`
-(AW5, OD8), which the operator reviews and applies, set up:
+(AW5, OD8), which the operator reviews and applies, set up (*AW5*: the
+boundary covers more, see §10):
 
 - the **OIDC provider** and the **base role**, trusting only Nyyrikki's
   ServiceAccount and allowed only `sts:AssumeRole` and
@@ -264,6 +265,12 @@ Nyyrikki never configures AWS and doesn't check the boundary.
   assume other roles turns one approval into lasting access, outside
   Nyyrikki. It doesn't cover services acting with their own roles
   (`lambda invoke`, `ssm send-command`); the role's permissions must.
+  *Revised 2026-12-30 (review of #113)*: that includes changing what such
+  a service runs, with `lambda update-function-code`, a CodeBuild
+  project's build commands or a Service Catalog product. If its role can
+  write IAM, one command there is lasting access, and `iam:PassRole` isn't
+  asked for. CloudFormation, the most common case, is blocked unless the
+  operator allows it (OD11).
 - **Credentials that commands can still return** (OD4): D7's list is by
   known operation, and secrets are ordinary data in Secrets Manager, SSM,
   S3, a function's environment or a resource's settings. A service that
@@ -542,5 +549,45 @@ Nothing reaches AWS before AW4.
   the version check's 60 seconds. The sandbox now lowers the limit, the
   container test starts the executor with that high one, and a version
   check that times out is in the log, which it wasn't.
+
+### AW5, setting AWS up (2026-12-30)
+
+- **The module's shape**: one instance for each account and base, with a
+  map of humans. Federation can use an OIDC provider that exists, since an
+  account can have one for an issuer. CloudTrail isn't in the module but
+  in `docs/setup/aws.md`: most accounts have a trail, and data events cost
+  money.
+- **The boundary is an allowlist** for the services that give out access,
+  where §5.5 says "denies": it allows everything but them, and then their
+  reads. An action AWS adds to one of them isn't allowed until someone
+  adds it. Making other sessions is denied outright as well: AWS doesn't
+  apply a boundary's missing permission when another role's trust policy
+  names a session of this one, or allows everyone with an
+  `aws:PrincipalArn` condition on this role (AWS documentation,
+  "Permissions boundaries for IAM entities" and "Principal").
+- **It covers more than §5.5 says**: also writes to IAM Identity Center,
+  IAM Roles Anywhere, IAM's delegations to other parties (CODA) and the
+  account's own settings, among them the root user's address; every STS
+  action that returns credentials or a token; and the tokens of AWS
+  Sign-In and Identity Center's OAuth service (review of #113). They give
+  out access as IAM does. From services that do something else as well, it
+  denies many of the actions that return another identity's session, such
+  as `s3:GetDataAccess`. Those are chosen from D7's list and AWS's service
+  reference, as of 2026-12-30, and new ones have to be added by hand.
+- **CloudFormation changes are blocked by default** (OD11).
+- **The IAM user can assume the roles only with its key itself** (review
+  of #113). Whoever copied the key can call `sts:GetSessionToken`, which
+  no policy can deny, for a session of up to 36 hours. Without this, that
+  session could still assume the roles after the key was deleted.
+- **Consequence**: a service that needs a service-linked role fails until
+  someone makes the role with their own login, and so does a stack that
+  creates a role, if CloudFormation is allowed at all.
+- **G16**: `scripts/aws-target-test.sh` in its own workflow, on changes to
+  the module, with planted mistakes that the tests have to find. The
+  mock shows what the policies say, not that AWS reads them that way: that
+  is the manual check's part.
+- **Still open**: the manual check on a real account (G11, G13 on the
+  owner's nodes, M15's federation route, M17). With an access key, also
+  that a `GetSessionToken` session of the IAM user can't assume the roles.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

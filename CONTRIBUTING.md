@@ -99,6 +99,13 @@ docker build --target aws-executor -t nyyrikki-aws-executor:dev .
 scripts/aws-executor-test.sh nyyrikki-aws-executor:dev
 ```
 
+The Terraform module for AWS targets needs `terraform`, and no AWS account:
+
+```sh
+scripts/aws-target-test.sh            # format, validate and test the module
+scripts/aws-target-test.sh selftest   # the tests fail on planted mistakes
+```
+
 The `coverage` gate prints the total and the floor. If your change
 raises the total a whole point past `coverage-floor.txt`, raise the floor
 in a commit; never lower it without saying why in the PR

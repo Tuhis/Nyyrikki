@@ -1,0 +1,50 @@
+name: AWS target module
+
+# docs/11 G16: the Terraform module for AWS targets, tested with a mocked
+# provider, on changes to it. No AWS account is used.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/aws-target/**"
+      - "scripts/aws-target-test.sh"
+      - ".github/workflows/aws-target.yml"
+  pull_request:
+    paths:
+      - "deploy/aws-target/**"
+      - "scripts/aws-target-test.sh"
+      - ".github/workflows/aws-target.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-target-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+  TERRAFORM_SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+
+jobs:
+  terraform:
+    # ci.yml's RUNNER POOL.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest') || vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Terraform
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o terraform.zip \
+            "https://releases.hashicorp.com/terraform/$TERRAFORM_VERSION/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          echo "$TERRAFORM_SHA256  terraform.zip" | sha256sum --check
+          mkdir bin plugins && unzip -q terraform.zip terraform -d bin
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          # Both steps below use one download of the provider.
+          echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/plugins" >> "$GITHUB_ENV"
+      - name: Test the module
+        run: scripts/aws-target-test.sh
+      - name: The tests fail on planted mistakes
+        run: scripts/aws-target-test.sh selftest

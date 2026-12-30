@@ -14,6 +14,8 @@ In order:
 6. [SOPS targets](sops.md), if agents work with SOPS files encrypted
    with Google Cloud KMS: the service account, its credential and the
    keys.
+7. [AWS targets](aws.md), if agents run `aws` commands: the roles, which
+   a Terraform module makes, and the credential to start from.
 
 Before going live, check the deployment requirements in
 [SECURITY.md](../../SECURITY.md#deployment-requirements). Nyyrikki's guarantees
