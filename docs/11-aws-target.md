@@ -1,8 +1,8 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
 **Status**: approved 2026-12-29 (#92), owner decisions OD1–OD9 taken the
-same day. AW1 and AW2 are implemented (§10); nothing runs an `aws`
-command yet.
+same day. AW1–AW3 are implemented (§10); nothing runs an `aws`
+command yet: Nyyrikki doesn't call the executor before AW4.
 Open: the measurements that need a real AWS account (M15–M17, M20). Status
 lives in
 [`ROADMAP.md`](../ROADMAP.md).
@@ -433,5 +433,38 @@ Nothing reaches AWS before AW4.
 - 18 command lines, accepted and refused, were run through the real CLI by
   hand and read the same way. One value it refused passes the parser: its
   syntax was wrong, which D5 doesn't check. G2 is still AW3's.
+
+### AW3 (2026-12-30)
+
+- `internal/awsexec` has both ends: `Client` for AW4's runner, and the
+  executor, `nyyrikkid aws-executor`. Its image is the target
+  `aws-executor` of the `Dockerfile`: the pinned CLI in `/opt/aws-cli`, on
+  distroless `base`, as user 65533. The generator's `-unpack` fetches the
+  build and checks its hash. Releasing and signing the image is AW5's.
+- **The executor finds out by itself whether it can run anything**: it asks
+  the CLI for its version, in the sandbox, at the start and again until it
+  succeeds, and tells the client in its hello. Without Landlock it keeps
+  answering `sandbox_unavailable` instead of exiting, which would take the
+  pod, and every other target, out of service (§9).
+- **The child confines itself**: `nyyrikkid` starts itself as
+  `aws-sandbox`, restricts its thread and then becomes the CLI. It says
+  why it couldn't over a pipe that closes when the CLI starts, so a failed
+  sandbox can't be taken for a failed command.
+- **More than D13 asks**: no core files, which would hold the session; no
+  listening on TCP ports (ABI 4); no abstract Unix sockets (ABI 6).
+  Landlock's TCP rule doesn't cover MPTCP, so the second isn't relied on.
+- **D4's environment has `LANG=C.UTF-8` too**, so that the CLI reads its
+  arguments as UTF-8.
+- **A cut kills the process group** (D10). A program that left it, with
+  `setsid`, would survive until the container restarts, still confined.
+  None of the allowed commands starts a program (M19).
+- **The executor's limit on runs is Nyyrikki's** (D15): it has none itself.
+- `scripts/aws-executor-test.sh` runs the tests in the image, with the real
+  CLI and a fake AWS, and CI's `aws-executor` job runs the script. G2: 20
+  commands, each compared by the command the CLI names in its
+  `User-Agent`, the operation and the values it sends. G3: 15 ways of
+  naming a file, each tried without Landlock and without the parser; 7 of
+  them do send the file when neither is there. **The job needs Landlock on
+  the runner**, and fails without it.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

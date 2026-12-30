@@ -383,6 +383,10 @@ the doc.
   own code**: `ssm start-session` and `ecs execute-command` start another
   program. The service model doesn't say so.
   ([docs/11](11-aws-target.md) M19)
+- **Landlock's TCP rules don't cover MPTCP**, which Go's `net.Listen` uses
+  by default, so a test that listens with it passes in a sandbox that
+  forbids listening. ([docs/11](11-aws-target.md) §10, measured 2026-12-30
+  on Linux 6.18)
 - **`automountServiceAccountToken` is pod-wide**: a second container in
   the pod gets the token too, unless it is an explicit volume mounted in
   one container. ([docs/11](11-aws-target.md) §5.4)

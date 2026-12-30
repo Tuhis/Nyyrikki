@@ -91,6 +91,14 @@ minutes (it creates a kind cluster and a Keycloak container):
 go test -tags e2e -timeout 40m -v ./test/e2e/
 ```
 
+The AWS executor's tests with the real AWS CLI need docker, and Landlock in
+the kernel:
+
+```sh
+docker build --target aws-executor -t nyyrikki-aws-executor:dev .
+scripts/aws-executor-test.sh nyyrikki-aws-executor:dev
+```
+
 The `coverage` gate prints the total and the floor. If your change
 raises the total a whole point past `coverage-floor.txt`, raise the floor
 in a commit; never lower it without saying why in the PR
