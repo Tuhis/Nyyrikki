@@ -28,7 +28,10 @@
 # `gates` gets its build cache from main instead, signed
 # (scripts/gates-cache.sh).
 #
-# release.yml doesn't use this action.
+# `docker build` gets the modules through scripts/ci-image.sh. The volume
+# also holds the AWS CLI's zip (scripts/aws-cli-zip.sh).
+#
+# release.yml doesn't use this action, or either script.
 name: Set up Go
 description: Install the latest patch of a Go version, with modules from the runners' shared volume when it is mounted.
 

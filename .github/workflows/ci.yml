@@ -92,6 +92,9 @@ jobs:
           go install github.com/zricethezav/gitleaks/v8@$GITLEAKS_VERSION
           go install github.com/yannh/kubeconform/cmd/kubeconform@$KUBECONFORM_VERSION
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      # For the aws-table gate, which checks its hash again.
+      - name: AWS CLI from the shared volume
+        run: scripts/aws-cli-zip.sh restore /mnt/ci-cache ~/.cache/nyyrikki-awscli || echo "::warning::AWS CLI not read from the shared volume"
       - name: Gates
         run: scripts/gates.sh
       - name: CLI licence notices, as the release packs them
@@ -108,6 +111,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/gates-cache.sh save || echo "::warning::The build cache wasn't saved"
+      - name: AWS CLI to the shared volume
+        if: always()
+        run: scripts/aws-cli-zip.sh save /mnt/ci-cache ~/.cache/nyyrikki-awscli || echo "::warning::AWS CLI not saved to the shared volume"
       - if: always()
         uses: ./.github/actions/save-go-modules
 
@@ -146,7 +152,7 @@ jobs:
           grep -qx "ARG GO_LICENSES_VERSION=$GO_LICENSES_VERSION" Dockerfile \
             || { echo "Dockerfile's GO_LICENSES_VERSION differs from ci.yml's ($GO_LICENSES_VERSION)"; exit 1; }
       - name: Build the image
-        run: docker build -t nyyrikki:ci .
+        run: scripts/ci-image.sh -t nyyrikki:ci
       - name: Runs as non-root and starts
         run: |
           test "$(docker inspect -f '{{.Config.User}}' nyyrikki:ci)" = "65532:65532"
@@ -176,7 +182,7 @@ jobs:
         with:
           go-version: "1.27.x"
       - name: Build the image
-        run: docker build --target aws-executor -t nyyrikki-aws-executor:ci .
+        run: scripts/ci-image.sh --target aws-executor -t nyyrikki-aws-executor:ci
       - name: Holds the licence notices
         # docs/11 §6, docs/09 D3. The image has no shell.
         run: |
