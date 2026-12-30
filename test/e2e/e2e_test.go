@@ -72,6 +72,10 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	step(t, "AW5: the AWS executor runs beside nyyrikkid and holds nothing", func(t *testing.T) {
+		e.checkAWS(t, agent)
+	})
+
 	step(t, "M2: an approved request runs on the target as the human", func(t *testing.T) {
 		ch := agent.async(t, "run", "--reason", "who am I on the cluster", "this-cluster", "--",
 			"auth", "whoami", "-o", "jsonpath={.status.userInfo.username}")

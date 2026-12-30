@@ -27,6 +27,28 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $sops -}}
 {{- end -}}
 
+{{/* "true" when any target is an AWS target (docs/11 §5.4). */}}
+{{- define "nyyrikki.hasAWS" -}}
+{{- $aws := false -}}
+{{- range .Values.targets }}{{ if .aws }}{{ $aws = true }}{{ end }}{{ end -}}
+{{- $aws -}}
+{{- end -}}
+
+{{/* "true" when any AWS target starts from a web identity (docs/11 OD6). */}}
+{{- define "nyyrikki.awsFederation" -}}
+{{- $fed := false -}}
+{{- range .Values.targets }}{{ if .aws }}{{ if .aws.baseRoleARN }}{{ $fed = true }}{{ end }}{{ end }}{{ end -}}
+{{- $fed -}}
+{{- end -}}
+
+{{/* The image that runs the AWS CLI (docs/11 D3), of the same release as nyyrikkid. */}}
+{{- define "nyyrikki.awsExecutorImage" -}}
+{{- with .Values.aws.executor.image -}}
+{{- if .digest -}}{{ .repository }}@{{ .digest }}
+{{- else -}}{{ .repository }}:{{ .tag | default $.Values.image.tag | default $.Chart.AppVersion }}{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* "true" when any target is an SSH target (docs/07 §5.5). */}}
 {{- define "nyyrikki.hasSSH" -}}
 {{- $ssh := false -}}

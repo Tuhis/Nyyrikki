@@ -25,6 +25,9 @@ const (
 	confined = "confined\n"
 )
 
+// maxOpenFiles is how many files a process of a run can have open.
+const maxOpenFiles = 1024
+
 type sandboxSpec struct {
 	Program string `json:"program"`
 	// Dir is the run's own directory, the only one it can write to.
@@ -76,6 +79,17 @@ func sandbox(args []string, status io.Writer) error {
 	core.Max = min(core.Max, 1)
 	core.Cur = core.Max
 	if err := unix.Setrlimit(unix.RLIMIT_CORE, &core); err != nil {
+		return fmt.Errorf("rlimit: %w", err)
+	}
+	// Container runtimes may allow a billion open files. The programs the
+	// CLI starts first close every possible one, which takes minutes then.
+	var files unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &files); err != nil {
+		return fmt.Errorf("rlimit: %w", err)
+	}
+	files.Max = min(files.Max, maxOpenFiles)
+	files.Cur = files.Max
+	if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &files); err != nil {
 		return fmt.Errorf("rlimit: %w", err)
 	}
 	// Landlock confines the thread that asks for it, and execve keeps the

@@ -11,6 +11,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,8 +160,10 @@ func TestChartRequiresValues(t *testing.T) {
 	}
 }
 
-// TestChartTwoInClusterTargets: the ServiceAccount token is mounted when
-// any target is in-cluster, however many are (found in review of #11).
+// TestChartTwoInClusterTargets: nyyrikkid's container has the
+// ServiceAccount token when any target is in-cluster, however many are
+// (found in review of #11), as a volume and never through the pod-wide
+// automountServiceAccountToken (docs/11 §5.4).
 func TestChartTwoInClusterTargets(t *testing.T) {
 	for name, c := range map[string]struct {
 		set  []string
@@ -171,13 +175,24 @@ func TestChartTwoInClusterTargets(t *testing.T) {
 		"remote only": {[]string{"--set", "targets[0].inCluster=false", "--set", "targets[0].server=https://lab0.example.com",
 			"--set", "targets[0].secretName=s"}, false},
 	} {
-		deps := kind(render(t, c.set...), "Deployment")
-		if len(deps) != 1 {
-			t.Fatalf("%s: %d Deployments", name, len(deps))
+		objs := render(t, c.set...)
+		if v := podSpec(t, objs)["automountServiceAccountToken"]; v != false {
+			t.Errorf("%s: automountServiceAccountToken = %v", name, v)
 		}
-		spec := deps[0]["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-		if spec["automountServiceAccountToken"] != c.want {
-			t.Errorf("%s: automountServiceAccountToken = %v, want %v", name, spec["automountServiceAccountToken"], c.want)
+		vol, path := volumeAndMount(t, objs, "kube-api-access")
+		if (vol != nil) != c.want {
+			t.Errorf("%s: token volume %v, want one: %v", name, vol, c.want)
+		}
+		if !c.want {
+			continue
+		}
+		// What kubectl's in-cluster configuration reads (docs/04 D9).
+		src := vol["projected"].(map[string]any)["sources"].([]any)
+		tok := src[0].(map[string]any)["serviceAccountToken"].(map[string]any)
+		ca := src[1].(map[string]any)["configMap"].(map[string]any)
+		if path != "/var/run/secrets/kubernetes.io/serviceaccount" || tok["path"] != "token" || tok["audience"] != nil ||
+			tok["expirationSeconds"] != 3600 || ca["name"] != "kube-root-ca.crt" {
+			t.Errorf("%s: token volume %v at %q", name, vol, path)
 		}
 	}
 }
@@ -795,7 +810,7 @@ func volumeAndMount(t *testing.T, objs []object, name string) (map[string]any, s
 		}
 	}
 	path := ""
-	for _, m := range containerOf(t, spec)["volumeMounts"].([]any) {
+	for _, m := range spec["containers"].([]any)[0].(map[string]any)["volumeMounts"].([]any) {
 		mm := m.(map[string]any)
 		if mm["name"] == name {
 			if mm["readOnly"] != true {
@@ -885,5 +900,227 @@ func TestChartSOPSTarget(t *testing.T) {
 		if out, err := helmTemplate(t, set...); err == nil {
 			t.Errorf("%s: rendered\n%s", name, out)
 		}
+	}
+}
+
+// awsFederated and awsKey add an AWS target of each kind as target n.
+func awsFederated(n int) []string {
+	return awsTarget(n, "aws-prod", "123456789012", "baseRoleARN=arn:aws:iam::123456789012:role/nyyrikki-base")
+}
+func awsKey(n int) []string { return awsTarget(n, "aws-lab", "210987654321", "secretName=my-aws") }
+
+func awsTarget(n int, name, account, credential string) []string {
+	p := fmt.Sprintf("targets[%d].", n)
+	return []string{"--set", p + "name=" + name, "--set", p + "description=An account", "--set-string", p + "aws.accountID=" + account,
+		"--set", p + "aws.regions={eu-north-1,us-east-1}", "--set", p + "aws.roleARN=arn:aws:iam::" + account + ":role/ny/owner",
+		"--set", p + "aws." + credential}
+}
+
+func joined(parts ...[]string) []string {
+	var out []string
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}
+
+// TestChartAWSTarget covers docs/11 §5.4: every knob reaches the config
+// nyyrikkid reads, each kind of credential is mounted at the path the config
+// names, and the executor's socket is where nyyrikkid looks for it.
+func TestChartAWSTarget(t *testing.T) {
+	objs := render(t, joined(awsFederated(2), awsKey(3), []string{"--set", "aws.maxConcurrent=7"})...)
+	src := kind(objs, "ConfigMap")[0]["data"].(map[string]any)["config.yaml"].(string)
+	c, err := config.Parse([]byte(src))
+	if err != nil {
+		t.Fatalf("config refused: %v\n%s", err, src)
+	}
+	if c.AWS.MaxConcurrent != 7 || c.AWS.ExecutorSocket != config.DefaultAWSExecutorSocket {
+		t.Errorf("aws %+v", c.AWS)
+	}
+	fed, _ := c.TargetByName("aws-prod")
+	key, _ := c.TargetByName("aws-lab")
+	if fed == nil || fed.AWS == nil || key == nil || key.AWS == nil {
+		t.Fatalf("targets:\n%s", src)
+	}
+	if a := fed.AWS; a.AccountID != "123456789012" || len(a.Regions) != 2 || a.Regions[0] != "eu-north-1" || fed.Description != "An account" ||
+		a.HumanRoles["owner"] != "arn:aws:iam::123456789012:role/ny/owner" || a.Credentials.AccessKeyFile != "" ||
+		a.Credentials.WebIdentity.RoleARN != "arn:aws:iam::123456789012:role/nyyrikki-base" ||
+		a.Credentials.WebIdentity.TokenFile != "/var/run/secrets/nyyrikki/aws/token" {
+		t.Errorf("aws-prod %+v", a)
+	}
+	if a := key.AWS; a.Credentials.WebIdentity != nil || a.Credentials.AccessKeyFile != "/etc/nyyrikki/aws/aws-lab/credentials.json" {
+		t.Errorf("aws-lab %+v", a)
+	}
+	if strings.Contains(src, "my-aws") {
+		t.Errorf("the config names the Secret:\n%s", src)
+	}
+	tok, path := volumeAndMount(t, objs, "aws-token")
+	if tok == nil || path != "/var/run/secrets/nyyrikki/aws" {
+		t.Fatalf("token volume %v at %q", tok, path)
+	}
+	sat := tok["projected"].(map[string]any)["sources"].([]any)[0].(map[string]any)["serviceAccountToken"].(map[string]any)
+	if sat["audience"] != "sts.amazonaws.com" || sat["path"] != "token" || sat["expirationSeconds"] != 3600 {
+		t.Errorf("projected token %v", sat)
+	}
+	vol, path := volumeAndMount(t, objs, "aws-key-aws-lab")
+	if vol == nil || path != "/etc/nyyrikki/aws/aws-lab" {
+		t.Fatalf("credential volume %v at %q", vol, path)
+	}
+	if sec := vol["secret"].(map[string]any); sec["secretName"] != "my-aws" || sec["items"].([]any)[0].(map[string]any)["path"] != "credentials.json" {
+		t.Errorf("credential volume %v", sec)
+	}
+	if _, path := volumeAndMount(t, objs, "aws-socket"); path != "/run/nyyrikki-aws" {
+		t.Errorf("the socket is at %q", path)
+	}
+	for _, n := range []string{"aws-key-aws-prod", "target-aws-prod", "target-aws-lab"} {
+		if v, _ := volumeAndMount(t, objs, n); v != nil {
+			t.Errorf("volume %s", n)
+		}
+	}
+	if v, _ := volumeAndMount(t, render(t, awsKey(2)...), "aws-token"); v != nil {
+		t.Error("a token is projected for an access key")
+	}
+
+	// The executor's image follows image.tag, and can be pinned.
+	for want, set := range map[string][]string{
+		"ghcr.io/tuhis/nyyrikki-aws-executor:9.9.9":         {"--set", "image.tag=9.9.9"},
+		"ghcr.io/tuhis/nyyrikki-aws-executor:1.1.1":         {"--set", "image.tag=9.9.9", "--set", "aws.executor.image.tag=1.1.1"},
+		"registry.example.com/executor@sha256:abc":          {"--set", "aws.executor.image.repository=registry.example.com/executor", "--set", "aws.executor.image.digest=sha256:abc"},
+		"ghcr.io/tuhis/nyyrikki-aws-executor:" + version(t): nil,
+	} {
+		if e := executorOf(t, podSpec(t, render(t, joined(awsKey(2), set)...))); e["image"] != want {
+			t.Errorf("image %v, want %s", e["image"], want)
+		}
+	}
+
+	// What would only fail in the pod doesn't render.
+	numbered := awsKey(2) // --set makes a number of the account ID
+	numbered[slices.Index(numbered, "--set-string")] = "--set"
+	for name, set := range map[string][]string{
+		"both credentials":  joined(awsKey(2), []string{"--set", "targets[2].aws.baseRoleARN=arn:aws:iam::1:role/x"}),
+		"no credential":     joined(awsKey(2), []string{"--set", "targets[2].aws.secretName="}),
+		"account a number":  numbered,
+		"no role":           joined(awsKey(2), []string{"--set", "targets[2].aws.roleARN="}),
+		"no regions at all": joined(awsKey(2), []string{"--set", "targets[2].aws.regions=null"}),
+	} {
+		if out, err := helmTemplate(t, set...); err == nil {
+			t.Errorf("%s: rendered\n%s", name, out)
+		}
+	}
+}
+
+// version is the chart's appVersion.
+func version(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("nyyrikki/Chart.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		AppVersion string `yaml:"appVersion"`
+	}
+	if err := yaml.Unmarshal(b, &c); err != nil || c.AppVersion == "" {
+		t.Fatalf("appVersion %q, %v", c.AppVersion, err)
+	}
+	return c.AppVersion
+}
+
+// executorOf returns the executor's container, or nil when there is none.
+func executorOf(t *testing.T, spec map[string]any) map[string]any {
+	t.Helper()
+	var out map[string]any
+	for i, c := range spec["containers"].([]any) {
+		switch n := c.(map[string]any)["name"]; {
+		case (i == 0) != (n == "nyyrikkid"):
+			t.Fatalf("container %d is %v", i, n)
+		case i == 0:
+		case n == "aws-executor" && out == nil:
+			out = c.(map[string]any)
+		default:
+			t.Fatalf("container %v", n)
+		}
+	}
+	return out
+}
+
+// TestChartAWSExecutorHoldsNothing covers docs/11 G9: with every
+// combination of targets, the container that runs the AWS CLI has its two
+// in-memory volumes and nothing else, and is there only with an AWS target.
+func TestChartAWSExecutorHoldsNothing(t *testing.T) {
+	kinds := []string{ // the first two are the AWS ones
+		`{name: f, aws: {accountID: "123456789012", regions: [eu-north-1], roleARN: "arn:aws:iam::123456789012:role/o", baseRoleARN: "arn:aws:iam::123456789012:role/b"}}`,
+		`{name: k, aws: {accountID: "123456789012", regions: [eu-north-1], roleARN: "arn:aws:iam::123456789012:role/o", secretName: k}}`,
+		`{name: c, inCluster: true}`,
+		`{name: r, server: "https://r.example.com", secretName: r}`,
+		`{name: h, ssh: {address: h.example.com}}`,
+		`{name: s, sops: {gcpKMS: {secretName: g, keys: [projects/a/locations/b/keyRings/c/cryptoKeys/d]}}}`,
+	}
+	for mask := 1; mask < 1<<len(kinds); mask++ {
+		t.Run(fmt.Sprintf("%06b", mask), func(t *testing.T) {
+			t.Parallel()
+			// The rest of what can add a mount or an environment variable.
+			values := "trustedCA: {configMap: corp-ca}\ngcp: {workloadIdentityAudience: x}\nssh: {sourceAddresses: [203.0.113.10/32]}\ntargets:\n"
+			for i, k := range kinds {
+				if mask&(1<<i) != 0 {
+					values += "  - " + k + "\n"
+				}
+			}
+			file := filepath.Join(t.TempDir(), "values.yaml")
+			if err := os.WriteFile(file, []byte(values), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			spec := podSpec(t, render(t, "-f", file))
+			if spec["automountServiceAccountToken"] != false {
+				t.Errorf("automountServiceAccountToken = %v", spec["automountServiceAccountToken"])
+			}
+			for _, k := range []string{"shareProcessNamespace", "hostPID", "hostNetwork", "hostIPC"} {
+				if v, ok := spec[k]; ok {
+					t.Errorf("%s = %v", k, v)
+				}
+			}
+			e := executorOf(t, spec)
+			if (e != nil) != (mask&3 != 0) {
+				t.Fatalf("executor %v", e)
+			}
+			volumes := map[string]map[string]any{}
+			for _, v := range spec["volumes"].([]any) {
+				volumes[v.(map[string]any)["name"].(string)] = v.(map[string]any)
+			}
+			if e == nil {
+				if volumes["aws-socket"] != nil || volumes["aws-runs"] != nil || volumes["aws-token"] != nil {
+					t.Error("AWS volumes without an AWS target")
+				}
+				return
+			}
+			for _, k := range []string{"env", "envFrom", "args", "command", "ports", "volumeDevices", "lifecycle"} {
+				if v, ok := e[k]; ok {
+					t.Errorf("%s = %v", k, v)
+				}
+			}
+			mounts := map[string]any{}
+			for _, m := range e["volumeMounts"].([]any) {
+				mm := m.(map[string]any)
+				name := mm["name"].(string)
+				mounts[name] = mm["mountPath"]
+				dir, _ := volumes[name]["emptyDir"].(map[string]any)
+				if len(volumes[name]) != 2 || dir["medium"] != "Memory" {
+					t.Errorf("volume %s isn't an in-memory directory: %v", name, volumes[name])
+				}
+			}
+			if len(mounts) != 2 || mounts["aws-socket"] != "/run/nyyrikki-aws" || mounts["aws-runs"] != "/run/nyyrikki-aws-runs" {
+				t.Errorf("mounts %v", mounts)
+			}
+			for _, m := range spec["containers"].([]any)[0].(map[string]any)["volumeMounts"].([]any) {
+				if m.(map[string]any)["name"] == "aws-runs" {
+					t.Error("nyyrikkid sees the runs' files")
+				}
+			}
+			sc := e["securityContext"].(map[string]any)
+			drop := fmt.Sprint(sc["capabilities"].(map[string]any)["drop"])
+			if sc["runAsUser"] != 65533 || sc["runAsGroup"] != 65533 || sc["readOnlyRootFilesystem"] != true ||
+				sc["allowPrivilegeEscalation"] != false || drop != "[ALL]" {
+				t.Errorf("securityContext %v", sc)
+			}
+		})
 	}
 }

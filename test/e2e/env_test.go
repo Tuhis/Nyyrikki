@@ -188,6 +188,7 @@ func setup(t *testing.T) *env {
 
 	// The image and the CLI, built from this checkout.
 	must(t, st.BuildImage())
+	must(t, st.BuildAWSExecutor())
 	// busybox is pulled here, for the node's platform, and imported as an
 	// archive: kind load docker-image can't import multi-platform images,
 	// and the node pulling it itself failed on CI runners whose network's
@@ -238,8 +239,9 @@ func setup(t *testing.T) *env {
 	e.ssh = e.setupSSH(t)
 	e.values = st.Values(stack.Values{
 		ApproverID: approverID, TelegramAPI: e.tg.api, ApprovalTimeout: "2m",
-		Extra: e.ssh.values(e.nodeIP, nil),
+		Extra: awsTargets + e.ssh.values(e.nodeIP, nil) + awsValues,
 	})
+	e.createAWSSecret(t)
 	must(t, st.Install(e.values, true))
 	e.kubectl(t, "-n", workNS, "wait", "--for=condition=Ready", "pod/box", "--timeout=120s")
 	e.waitCanonical(t)

@@ -535,6 +535,17 @@ func (s *Stack) BuildImage() error {
 	return err
 }
 
+// BuildAWSExecutor builds the image that runs the AWS CLI (docs/11 D3) and
+// loads it into kind, as nyyrikki-aws-executor with the stack's tag.
+func (s *Stack) BuildAWSExecutor() error {
+	image := "nyyrikki-aws-executor:" + s.ImageTag
+	s.logf("building the image %s and loading it into kind", image)
+	if _, err := runEnv(s.ctx(), nil, "docker", "build", "-q", "--target", "aws-executor", "-t", image, s.Root); err != nil {
+		return err
+	}
+	return s.LoadImage(image)
+}
+
 // LoadImage loads a local image into the kind cluster, for the node's
 // platform, as an archive: kind load docker-image can't import a
 // multi-platform image, which the containerd image store may make.
