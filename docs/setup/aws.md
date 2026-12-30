@@ -236,9 +236,13 @@ full names, each once.
 - **At once, for everyone**: delete the base role, or the IAM user's
   access key. No new run can start then. A session that exists stays
   valid until it ends, at most an hour later. To stop those too, attach
-  AWS's policy `AWSDenyAll` to the human's role. Do that too if a key
-  leaked: the module lets the IAM user assume the roles only with the key
-  itself, but whoever had it may have started sessions.
-- **Replacing the access key**: make a second key, replace the Secret,
+  AWS's policy `AWSDenyAll` to every human's role. It blocks new runs as
+  well, so detach it once those sessions have ended, an hour after you
+  deleted the role or the key.
+- **If the access key leaked**: do both of the above, the key first, and
+  only then make a new one. Whoever had the key may have started sessions
+  of any human's role. They can't start more once it is deleted: the
+  module lets the IAM user assume the roles only with the key itself.
+- **Replacing a key that hasn't leaked**: make a second key, replace the Secret,
   check a run, then delete the old key. Nyyrikki reads the file on each
   use, so no restart is needed.
