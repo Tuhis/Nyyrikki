@@ -334,8 +334,9 @@ These kinds of issue are always in scope:
   (docs/11 OD4, OD10, owner decisions 2026-12-29 and 2026-12-30). The
   operations known to return one are refused, but the list can't be
   complete, and secrets are ordinary data in many AWS services. The
-  human role's boundary keeps what is returned from becoming lasting
-  access to the account.
+  human role's boundary stops that role from making lasting access
+  itself. It doesn't limit a credential of another identity that a
+  command returns.
 - **An AWS command can work through a service that has a powerful role**
   (docs/11 §6, OD11, owner decision 2026-12-30), such as new code for a
   function that may write IAM. The human role's boundary doesn't reach

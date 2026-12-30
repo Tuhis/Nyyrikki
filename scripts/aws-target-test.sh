@@ -40,6 +40,7 @@ case ${1:-} in
     }
     plant no-source-identity "only with that human's source identity" 's/"sts:SourceIdentity" = each.key/"aws:PrincipalTag\/x" = each.key/'
     plant any-role "may only assume the humans' roles" 's/Resource = sort(.*/Resource = "*"/'
+    plant session-token "only with its key itself" 's/"aws:TokenIssueTime" = "false"/"aws:TokenIssueTime" = "true"/'
     plant no-boundary "must have the boundary" '/permissions_boundary/d'
     plant iam-writes "must leave out the services" 's/"coda-access:\*", "iam:\*", /"coda-access:*", /'
     plant cloudformation "must leave out the services" 's/ ? \[\] : \["cloudformation:\*"\]/ ? [] : []/' ;;

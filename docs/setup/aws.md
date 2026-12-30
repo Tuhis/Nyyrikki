@@ -106,8 +106,8 @@ included. A human's role itself can't:
 - **assume another role or make another session through STS**, or get a
   token from AWS Sign-In or IAM Identity Center. Some other services hand
   out sessions too, such as S3 Access Grants and Cognito identity pools.
-  The boundary denies the ones we know of, and Nyyrikki refuses their
-  commands, but neither list can be complete;
+  The boundary denies many of them, and Nyyrikki refuses the commands we
+  know of, but neither list can be complete;
 - **write to IAM, Organizations, IAM Identity Center, IAM Roles Anywhere,
   IAM's delegations to other parties (CODA) or the account's own
   settings**. Reading most of them works. This also
@@ -236,7 +236,9 @@ full names, each once.
 - **At once, for everyone**: delete the base role, or the IAM user's
   access key. No new run can start then. A session that exists stays
   valid until it ends, at most an hour later. To stop those too, attach
-  AWS's policy `AWSDenyAll` to the human's role.
+  AWS's policy `AWSDenyAll` to the human's role. Do that too if a key
+  leaked: the module lets the IAM user assume the roles only with the key
+  itself, but whoever had it may have started sessions.
 - **Replacing the access key**: make a second key, replace the Secret,
   check a run, then delete the old key. Nyyrikki reads the file on each
   use, so no restart is needed.

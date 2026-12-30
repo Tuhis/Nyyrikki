@@ -130,8 +130,13 @@ run "access_key" {
       Effect   = "Allow"
       Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
       Resource = ["arn:aws:iam::123456789012:role/nyyrikki-other", "arn:aws:iam::123456789012:role/nyyrikki-owner"]
+      }, {
+      Effect    = "Deny"
+      Action    = "sts:AssumeRole"
+      Resource  = "*"
+      Condition = { Null = { "aws:TokenIssueTime" = "false" } }
     }]
-    error_message = "The IAM user may only assume the humans' roles."
+    error_message = "The IAM user may only assume the humans' roles, and only with its key itself."
   }
   assert {
     condition = alltrue([for id, r in aws_iam_role.human : jsondecode(r.assume_role_policy).Statement == [{
@@ -178,10 +183,12 @@ run "boundary" {
         "signin:AuthorizeOAuth2Access", "signin:Create*Token", "sso-oauth:CreateToken*", "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials",
         "bedrock-agentcore:GetResource*Token", "bedrock-agentcore:GetResourceApiKey", "bedrock-agentcore:GetWorkloadAccessToken*",
         "cloudwatch:AssumeAccessProfile", "cloudwatch:GetSpaceCredentials*",
+        "codepipeline:GetJobDetails", "codepipeline:GetThirdPartyJobDetails", "codepipeline:PollForJobs",
         "cognito-identity:GetCredentialsForIdentity", "cognito-identity:GetOpenIdToken*",
         "credentialbroker:GetApiKey", "credentialbroker:GetOAuthToken", "credentialbroker:StartOAuthSession",
         "datazone:GetDomainExecutionRoleCredentials", "datazone:GetEnvironmentCredentials", "datazone:GetIamPortalLoginUrl",
-        "deadline:Assume*", "eks-auth:AssumeRoleForPodIdentity", "lakeformation:GetTemporary*", "s3:GetDataAccess", "ssm:GetAccessToken",
+        "deadline:Assume*", "eks-auth:AssumeRoleForPodIdentity", "finspace-api:GetProgrammaticAccessCredentials",
+        "gamelift:GetComputeAccess", "gamelift:RequestUploadCredentials", "lakeformation:GetTemporary*", "s3:GetDataAccess", "ssm:GetAccessToken",
       ]
       Resource = "*"
     }

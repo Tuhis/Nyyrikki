@@ -571,10 +571,14 @@ Nothing reaches AWS before AW4.
   action that returns credentials or a token; and the tokens of AWS
   Sign-In and Identity Center's OAuth service (review of #113). They give
   out access as IAM does. From services that do something else as well, it
-  denies the actions known to return another identity's session, such as
-  `s3:GetDataAccess`. Those are chosen from D7's list and AWS's service
+  denies many of the actions that return another identity's session, such
+  as `s3:GetDataAccess`. Those are chosen from D7's list and AWS's service
   reference, as of 2026-12-30, and new ones have to be added by hand.
 - **CloudFormation changes are blocked by default** (OD11).
+- **The IAM user can assume the roles only with its key itself** (review
+  of #113). Whoever copied the key can call `sts:GetSessionToken`, which
+  no policy can deny, for a session of up to 36 hours. Without this, that
+  session could still assume the roles after the key was deleted.
 - **Consequence**: a service that needs a service-linked role fails until
   someone makes the role with their own login, and so does a stack that
   creates a role, if CloudFormation is allowed at all.
@@ -583,6 +587,7 @@ Nothing reaches AWS before AW4.
   mock shows what the policies say, not that AWS reads them that way: that
   is the manual check's part.
 - **Still open**: the manual check on a real account (G11, G13 on the
-  owner's nodes, M15's federation route, M17).
+  owner's nodes, M15's federation route, M17). With an access key, also
+  that a `GetSessionToken` session of the IAM user can't assume the roles.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

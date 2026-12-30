@@ -74,12 +74,12 @@ variable "humans" {
 }
 
 variable "passable_role_arns" {
-  description = "The roles the humans' roles may pass to an AWS service (iam:PassRole), if their policies allow it too. A command can do through the service whatever such a role may do. A * stands for any characters."
+  description = "The roles the humans' roles may pass to an AWS service (iam:PassRole), if their policies allow it too. A command can do through the service whatever such a role may do. * and ? stand for any characters."
   type        = list(string)
   default     = []
 
   validation {
-    condition     = alltrue([for arn in var.passable_role_arns : can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.*[^*/].*$", arn))])
+    condition     = alltrue([for arn in var.passable_role_arns : can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.*[^*?/].*$", arn))])
     error_message = "Each must be the ARN of a role, and not of every role."
   }
 }

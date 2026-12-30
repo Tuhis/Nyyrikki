@@ -22,6 +22,14 @@ run "refuses_every_role" {
   expect_failures = [var.passable_role_arns]
 }
 
+run "refuses_every_role_by_a_question_mark" {
+  command = plan
+  variables {
+    passable_role_arns = ["arn:aws:iam::123456789012:role/?*"]
+  }
+  expect_failures = [var.passable_role_arns]
+}
+
 run "refuses_a_star" {
   command = plan
   variables {

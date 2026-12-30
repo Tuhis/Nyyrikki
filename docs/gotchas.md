@@ -419,6 +419,11 @@ the doc.
   Only an explicit deny in the boundary stops it. Naming the role itself
   as the principal doesn't get past it.
   ([docs/11](11-aws-target.md) §10, read)
+- **An IAM user's key can be turned into a session of up to 36 hours that
+  may outlive the key.** `sts:GetSessionToken` needs no permission and no
+  policy can deny it. Deny what matters when `aws:TokenIssueTime` is
+  present, which it is only for temporary credentials.
+  ([docs/11](11-aws-target.md) §10, read)
 - **A CloudFormation stack's service role works for whoever updates the
   stack**, without `iam:PassRole`, and it can't be removed from the stack.
   CDK's has `AdministratorAccess` by default.

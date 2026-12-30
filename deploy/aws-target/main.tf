@@ -12,14 +12,11 @@ locals {
 
   # The only thing the base identity can do. The source identity is the
   # human's, and each human's role checks it.
-  assume_humans = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
-      Resource = sort([for r in aws_iam_role.human : r.arn])
-    }]
-  })
+  assume_humans = {
+    Effect   = "Allow"
+    Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+    Resource = sort([for r in aws_iam_role.human : r.arn])
+  }
 
   # Services that make or give out access: identities, their permissions,
   # sessions, and the account itself, whose root user's address can be
@@ -37,11 +34,14 @@ locals {
     "signin:AuthorizeOAuth2Access", "signin:Create*Token", "sso-oauth:CreateToken*", "sts:AssumeRole*", "sts:AssumeRoot", "sts:Get*Token", "sts:GetScopedCredentials",
     "bedrock-agentcore:GetResource*Token", "bedrock-agentcore:GetResourceApiKey", "bedrock-agentcore:GetWorkloadAccessToken*",
     "cloudwatch:AssumeAccessProfile", "cloudwatch:GetSpaceCredentials*",
+    "codepipeline:GetJobDetails", "codepipeline:GetThirdPartyJobDetails", "codepipeline:PollForJobs",
     "cognito-identity:GetCredentialsForIdentity", "cognito-identity:GetOpenIdToken*",
     "credentialbroker:GetApiKey", "credentialbroker:GetOAuthToken", "credentialbroker:StartOAuthSession",
     "datazone:GetDomainExecutionRoleCredentials", "datazone:GetEnvironmentCredentials", "datazone:GetIamPortalLoginUrl",
     "deadline:Assume*",
     "eks-auth:AssumeRoleForPodIdentity",
+    "finspace-api:GetProgrammaticAccessCredentials",
+    "gamelift:GetComputeAccess", "gamelift:RequestUploadCredentials",
     "lakeformation:GetTemporary*",
     "s3:GetDataAccess",
     "ssm:GetAccessToken",
@@ -92,7 +92,7 @@ resource "aws_iam_role_policy" "base" {
 
   name   = "assume-humans"
   role   = aws_iam_role.base[0].name
-  policy = local.assume_humans
+  policy = jsonencode({ Version = "2012-10-17", Statement = [local.assume_humans] })
 }
 
 # Without federation: an IAM user. Its access key isn't made here, because
@@ -108,9 +108,23 @@ resource "aws_iam_user" "base" {
 resource "aws_iam_user_policy" "base" {
   count = local.federated ? 0 : 1
 
-  name   = "assume-humans"
-  user   = aws_iam_user.base[0].name
-  policy = local.assume_humans
+  name = "assume-humans"
+  user = aws_iam_user.base[0].name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      local.assume_humans,
+      {
+        # Only with the key itself. Whoever has the key can call
+        # GetSessionToken, which no policy can deny, for a session of up
+        # to 36 hours: it must not be of use once the key is deleted.
+        Effect    = "Deny"
+        Action    = "sts:AssumeRole"
+        Resource  = "*"
+        Condition = { Null = { "aws:TokenIssueTime" = "false" } }
+      },
+    ]
+  })
 }
 
 # The humans' roles.
