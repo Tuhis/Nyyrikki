@@ -653,6 +653,41 @@ func TestCutDuringSTS(t *testing.T) {
 	e.wantKinds(t, codes.KindDecision+" "+decision.DetailEndedByApprover)
 }
 
+// docs/11 D15: a command isn't started for a caller that has left, before
+// it got its slot or while its session was requested.
+func TestCallerGone(t *testing.T) {
+	t.Run("before", func(t *testing.T) {
+		e := newEnv(t, nil)
+		caller, leave := context.WithCancel(t.Context())
+		leave()
+		req := list(t)
+		for range 20 { // a free slot and the caller's end are both ready
+			_, err := e.Run(caller, decisiontest.Grant(t.Context(), spec(req)), req, 0)
+			want(t, err, codes.Withdrawn, DetailClientGone)
+		}
+		if len(e.sts.Calls()) != 0 || len(e.exec.Runs()) != 0 || len(e.slots) != 0 {
+			t.Errorf("%d STS calls, %d runs, %d slots taken", len(e.sts.Calls()), len(e.exec.Runs()), len(e.slots))
+		}
+	})
+	t.Run("during STS", func(t *testing.T) {
+		e := newEnv(t, nil)
+		caller, leave := context.WithCancel(t.Context())
+		defer leave()
+		e.sts.Change = func(c awstest.Call, _ *awstest.Answer) {
+			if c.Action == "AssumeRole" {
+				leave()
+			}
+		}
+		req := list(t)
+		res, err := e.Run(caller, decisiontest.Grant(t.Context(), spec(req)), req, 0)
+		want(t, err, codes.Withdrawn, DetailClientGone)
+		if res != nil || len(e.exec.Runs()) != 0 || len(e.slots) != 0 {
+			t.Error("it ran, or kept its slot")
+		}
+		e.wantKinds(t, codes.KindDecision+" "+DetailClientGone)
+	})
+}
+
 // The access key's secret isn't in the log either.
 func TestAccessKeyRefused(t *testing.T) {
 	e := newEnv(t, withKey(t))

@@ -249,6 +249,10 @@ func unavailable(detail, message string) error {
 	return codes.WithDetail(codes.Unavailable, detail, "%s: %s", detail, message)
 }
 
+func clientGone() error {
+	return codes.WithDetail(codes.Withdrawn, DetailClientGone, "the call ended before the command was started; nothing was run")
+}
+
 // slot waits for a free slot (docs/11 D15): at most r.wait, not past what
 // covers the run, and not when the call has ended: like an approval, a
 // free slot then goes to nobody. The caller gives it back.
@@ -256,7 +260,7 @@ func (r *Runner) slot(caller context.Context, g *decision.Grant) error {
 	c := coverFor(g, r.wait)
 	ctx, cancel := context.WithDeadline(g.Context(), c.deadline)
 	defer cancel()
-	if ctx.Err() == nil && caller.Err() == nil {
+	if ctx.Err() == nil {
 		select {
 		case r.slots <- struct{}{}:
 			if caller.Err() == nil {
@@ -268,7 +272,7 @@ func (r *Runner) slot(caller context.Context, g *decision.Grant) error {
 		}
 	}
 	if ctx.Err() == nil {
-		return codes.WithDetail(codes.Withdrawn, DetailClientGone, "the call ended before the command was started; nothing was run")
+		return clientGone()
 	}
 	if g.Context().Err() == nil && !c.byNotAfter {
 		return unavailable(DetailBusy, "other AWS commands were still running after "+r.wait.String()+"; nothing was run")
@@ -279,8 +283,8 @@ func (r *Runner) slot(caller context.Context, g *decision.Grant) error {
 // Run runs req, which g must cover, and returns what the CLI wrote
 // (docs/11 §5.1). A run that is cut returns what it wrote until then with
 // the error (docs/04 D7). caller is the call's context: a run that waits
-// for a slot ends with it, one that has started doesn't, as on the other
-// target types. g is released on every path.
+// for a slot or its session ends with it, one that has started doesn't,
+// as on the other target types. g is released on every path.
 func (r *Runner) Run(caller context.Context, g *decision.Grant, req *Request, timeout time.Duration) (*target.Result, error) {
 	if g == nil || req == nil {
 		return nil, codes.New(codes.Internal, "no grant or request")
@@ -323,6 +327,9 @@ func (r *Runner) Run(caller context.Context, g *decision.Grant, req *Request, ti
 	}
 	if err != nil {
 		return nil, r.refuse(g, req, codes.KindDependencyFailed, r.stsFailure(g, err))
+	}
+	if caller.Err() != nil {
+		return nil, r.refuse(g, req, codes.KindDecision, clientGone())
 	}
 
 	// docs/03 D4: the start is recorded before the CLI starts.
