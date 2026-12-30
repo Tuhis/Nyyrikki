@@ -127,6 +127,8 @@ func setup(t *testing.T) *env {
 	dir := t.TempDir()
 	cfg := stack.Config{
 		Name: clusterName, Subnet: networkSubnet, Dir: dir, Root: root, ImageTag: "e2e",
+		// With the Go modules of CI's shared volume, where there is one.
+		ImageBuilder:  filepath.Join(root, "scripts", "ci-image.sh"),
 		OwnerPassword: ownerPassword, KeycloakAdminPassword: "admin", IntrospectionSecret: introspectSec,
 		// The human's rights: edit in the workload's namespace, and
 		// nowhere else (checkHumanRights).

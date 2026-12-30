@@ -14,12 +14,12 @@
 # the build. What the volume lacks is downloaded in the build; the jobs that
 # run Go on the runner (gates, build) are the ones that save it.
 #
-# Without the volume this is a plain `docker build`. release.yml doesn't use
+# Without the volume this is a plain `docker build`, also on a developer's
+# machine: the e2e (test/e2e) builds its image with this too. release.yml doesn't use
 # this script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=${CI_CACHE_ROOT:-/mnt/ci-cache}
-stage=$(mktemp -d -p "${RUNNER_TEMP:-${TMPDIR:-/tmp}}"); trap 'rm -rf "$stage"' EXIT
 
 # The files of a GOPROXY that a go.sum on stdin names. Upper case is written
 # as ! and lower case there. Only plain relative paths come out: one of the
@@ -51,7 +51,8 @@ modules() {
 }
 
 args=()
-if mountpoint -q "$root"; then
+if mountpoint -q "$root" 2>/dev/null; then
+  stage=$(mktemp -d -p "${RUNNER_TEMP:-${TMPDIR:-/tmp}}"); trap 'rm -rf "$stage"' EXIT
   mkdir "$stage/context"
   # A file that can't be copied costs the downloads, not the job.
   if ! modules; then
@@ -68,4 +69,5 @@ if mountpoint -q "$root"; then
 else
   echo "No volume at $root: the build downloads what it needs."
 fi
-docker build "${args[@]}" "$@" .
+# ${args[@]+…}: an empty array is an error to macOS's bash.
+docker build ${args[@]+"${args[@]}"} "$@" .
