@@ -3,10 +3,10 @@
 # build's downloads (docs/01 D18, .github/actions/setup-go):
 #   scripts/ci-image.sh [docker build options…]   e.g. --target aws-executor -t NAME
 #
-# `docker build` can't see the volume, so the files are copied to a build
-# context of their own, "ci-cache", which the Dockerfile mounts read-only:
-# the module zips and go.mod files that go.sum names, those of go-licenses,
-# and for the aws-executor image the AWS CLI's zip.
+# `docker build` can't see the volume, so the files are copied to build
+# contexts of their own, which the Dockerfile mounts read-only: "ci-cache",
+# the module zips and go.mod files that go.sum names and those of
+# go-licenses, and for the aws-executor image "ci-awscli", the AWS CLI's zip.
 #
 # Nothing here is trusted or checked, except the AWS CLI's zip. Go checks
 # each module in the build against go.sum or the checksum database, as
@@ -59,13 +59,15 @@ if mountpoint -q "$root" 2>/dev/null; then
     echo "::warning::Go modules not read from the shared volume: the build downloads them"
     rm -rf "$stage/context/goproxy"
   fi
-  if [[ " $* " == *" aws-executor "* ]]; then
-    scripts/aws-cli-zip.sh restore "$root" "$stage/context/awscli" \
-      || echo "::warning::AWS CLI not read from the shared volume: the build downloads it"
-  fi
   # "|": on any error Go goes on to the next proxy, as in setup-go.
   args=(--build-context "ci-cache=$stage/context"
     --build-arg "GOPROXY=file:///ci-cache/goproxy|https://proxy.golang.org,direct")
+  if [[ " $* " == *" aws-executor "* ]]; then
+    mkdir "$stage/awscli"
+    scripts/aws-cli-zip.sh restore "$root" "$stage/awscli" \
+      || echo "::warning::AWS CLI not read from the shared volume: the build downloads it"
+    args+=(--build-context "ci-awscli=$stage/awscli")
+  fi
 else
   echo "No volume at $root: the build downloads what it needs."
 fi

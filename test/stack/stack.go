@@ -540,7 +540,7 @@ func (s *Stack) BuildImage() error {
 func (s *Stack) BuildAWSExecutor() error {
 	image := "nyyrikki-aws-executor:" + s.ImageTag
 	s.logf("building the image %s and loading it into kind", image)
-	if _, err := runEnv(s.ctx(), nil, "docker", "build", "-q", "--target", "aws-executor", "-t", image, s.Root); err != nil {
+	if err := s.dockerBuild("-q", "--target", "aws-executor", "-t", image); err != nil {
 		return err
 	}
 	return s.LoadImage(image)

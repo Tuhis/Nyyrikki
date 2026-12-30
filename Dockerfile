@@ -6,10 +6,13 @@
 # emulation.
 
 # What CI's runners have of this build's downloads (scripts/ci-image.sh): Go
-# modules in goproxy, the AWS CLI's zip in awscli. CI replaces this stage
-# with a build context of the same name. Everywhere else, the release
-# included, it is empty and the build downloads. Nothing in it is trusted.
+# modules in ci-cache's goproxy, the AWS CLI's zip in ci-awscli. CI replaces
+# these stages with build contexts of the same names. Everywhere else, the
+# release included, they are empty and the build downloads. Nothing in them
+# is trusted. Two, so that building both images compiles nyyrikkid once: a
+# context that differs in any file makes every step that mounts it run again.
 FROM scratch AS ci-cache
+FROM scratch AS ci-awscli
 
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
@@ -44,8 +47,8 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOFLAGS=-mod=readonly scripts/save-license
 # cache goes where the tool keeps its downloads: one with another hash is
 # downloaded again.
 FROM build AS awscli
-RUN --mount=type=bind,from=ci-cache,target=/ci-cache \
-  if [ -d /ci-cache/awscli ]; then mkdir -p /root/.cache && cp -r /ci-cache/awscli /root/.cache/nyyrikki-awscli; fi \
+RUN --mount=type=bind,from=ci-awscli,target=/ci-awscli \
+  mkdir -p /root/.cache && cp -r /ci-awscli /root/.cache/nyyrikki-awscli \
   && case $TARGETARCH in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) exit 1 ;; esac \
   && go run ./internal/awstarget/table/gen -unpack /out/awscli -arch "$arch" \
   && cp LICENSE /out/awscli/licenses/aws-cli/LICENSE
