@@ -10,17 +10,21 @@
 #    (measured 2026-12-29).
 #
 # Every job in the pool can write to the volume, pull requests' jobs
-# included, so nothing read from it is trusted. It holds only module zips
-# and go.mod files (save-go-modules), used as a GOPROXY. Go copies each into
-# the job's own module cache and checks it there against go.sum or the
-# checksum database, toolchains included. A tampered file fails the job; it
-# is never compiled.
+# included, so nothing read from it is trusted.
 #
-# GOCACHE stays the job's own. Go doesn't verify build cache entries, so in
-# a shared one a pull request could plant what a later job compiles, and
-# turn another pull request's gates, or main's, green. The price is
-# compiling from cold in every job. For the same reason, don't point
-# GOMODCACHE at the volume: Go trusts a module it finds already extracted.
+# Its modules are safe to share: goproxy/ holds only module zips and go.mod
+# files (save-go-modules), used as a GOPROXY. Go copies each into the job's
+# own module cache and checks it there against go.sum or the checksum
+# database, toolchains included. A tampered file fails the job; it is never
+# compiled. Don't point GOMODCACHE at the volume: Go trusts a module it finds
+# already extracted.
+#
+# Its build cache is not: Go doesn't verify the entries, so a pull request
+# can plant what a later job compiles, and turn its checks green. Only the
+# jobs that set shared-build-cache use it, and that is only ci.yml's `build`
+# on a pull request (docs/01 D18). What a planted entry can hide there, the
+# same job on main catches, compiling from cold. Never set it for `gates`,
+# for a push to main or for anything that is released.
 #
 # release.yml doesn't use this action.
 name: Set up Go
@@ -30,6 +34,11 @@ inputs:
   go-version:
     description: A minor version and .x, e.g. 1.26.x.
     required: true
+  shared-build-cache:
+    description: >-
+      'true' to compile with the volume's build cache, which other pull
+      requests' jobs write to. Without the volume it does nothing.
+    default: "false"
 
 runs:
   using: composite
@@ -38,7 +47,8 @@ runs:
       shell: bash
       env:
         WANT: ${{ inputs.go-version }}
-      run: $GITHUB_ACTION_PATH/shared-go.sh "$WANT"
+        SHARE_BUILD: ${{ inputs.shared-build-cache }}
+      run: $GITHUB_ACTION_PATH/shared-go.sh "$WANT" "$SHARE_BUILD"
     - if: steps.shared.outputs.used != 'true'
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
       with:

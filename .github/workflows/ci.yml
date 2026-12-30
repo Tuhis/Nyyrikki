@@ -40,6 +40,9 @@ jobs:
       - uses: ./.github/actions/setup-go
         with:
           go-version: ${{ matrix.go }}
+          # Pull requests only: main compiles everything itself, so it
+          # catches what a planted cache entry hid (docs/01 D18).
+          shared-build-cache: ${{ github.event_name == 'pull_request' }}
       - name: Build static binaries
         env:
           CGO_ENABLED: "0"

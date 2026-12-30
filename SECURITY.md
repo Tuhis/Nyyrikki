@@ -389,7 +389,10 @@ These kinds of issue are always in scope:
   secrets are not on these nodes. The Dockerfile's base images and the
   release's BuildKit are pinned by digest, so a tampered registry cache
   can't swap them; actions are pinned by commit SHA (docs/01 D18). The
-  volume the CI jobs share for Go modules is writable by every job in
-  the pool. It holds only files Go checks against `go.sum` or the
-  checksum database, no build cache, and the release doesn't use it.
+  volume the CI jobs share is writable by every job in the pool, a pull
+  request's included. Its Go modules are checked against `go.sum` or the
+  checksum database on each use. Its build cache can't be checked, so a
+  pull request can plant an entry that turns a later one's `build` jobs
+  green. Only those jobs use it: `gates`, `main` and the release compile
+  everything themselves (docs/01 D18).
 - **One replica.** When Nyyrikki is down, nothing privileged runs.
