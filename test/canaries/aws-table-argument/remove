@@ -1,0 +1,2 @@
+internal/awstarget/table/reviewed/arguments.txt
+iot create-certificate-from-csr --certificate-pem-outfile refuse

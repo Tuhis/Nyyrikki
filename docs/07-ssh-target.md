@@ -670,8 +670,9 @@ can go in parallel; its endpoint needs SH1's config. SH6 needs all the others.
   authentication or session) is `dependency_failed` with the same
   serial. Nothing is sent to the host before that record exists.
 - **Host verification** uses `ssh.CertChecker` for host certificates and
-  refuses one without principals itself (CertChecker treats those as
-  valid for every host). The host key algorithms offered are the pinned
+  refuses one without principals itself (CertChecker treated those as
+  valid for every host in `x/crypto` v0.58.0; *noted 2026-12-25*: v0.60.0
+  refuses them too, and Nyyrikki's own check stays). The host key algorithms offered are the pinned
   keys' types, plus the certificate algorithms only when `host_cas` is
   set, so a pin alone never accepts a certificate.
 - **The cut** (D11) waits up to 1 s after `KILL` for the session to end

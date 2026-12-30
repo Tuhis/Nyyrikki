@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # No setup-go: it took ~2 of the job's minutes downloading Go into a
       # tool cache that dies with the ephemeral runner. The self-hosted
-      # runner image has Go 1.26 on PATH, and ubuntu-latest has a Go whose
+      # runner image has Go on PATH, and ubuntu-latest has a Go whose
       # GOTOOLCHAIN=auto fetches the go.mod version. The tests drive shell
       # in containers, so the Go patch release doesn't matter here (the
       # gates in ci.yml keep check-latest for govulncheck).

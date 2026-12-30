@@ -4,6 +4,9 @@
 package textsafe
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"unicode"
@@ -87,4 +90,46 @@ func Quote(s string) string {
 	}
 	b.WriteByte('\'')
 	return b.String()
+}
+
+// Redacted is what stands in for a secret-bearing value in the
+// approver's view and the audit record (docs/04 D14): its size and the
+// start of its hash. Every request type uses it.
+func Redacted(v []byte) string {
+	sum := sha256.Sum256(v)
+	return fmt.Sprintf("‹redacted: %d bytes, sha256:%s›", len(v), hex.EncodeToString(sum[:])[:12])
+}
+
+// Binary is what stands in for stdin that can't be shown as text
+// (docs/04 §5.2).
+func Binary(v []byte) string {
+	sum := sha256.Sum256(v)
+	return fmt.Sprintf("‹binary: %d bytes, sha256:%s›", len(v), hex.EncodeToString(sum[:]))
+}
+
+// IsPlainText reports whether b can be shown as text (docs/04 §5.2):
+// valid UTF-8, no invisible characters other than tab, newline and CR
+// before a newline, and no run of more than MaxCombiningRun combining
+// marks.
+func IsPlainText(b []byte) bool {
+	if !utf8.Valid(b) {
+		return false
+	}
+	run := 0
+	for i := 0; i < len(b); {
+		r, size := utf8.DecodeRune(b[i:])
+		if IsCombining(r) {
+			run++
+		} else {
+			run = 0
+		}
+		switch {
+		case r == '\n' || r == '\t':
+		case r == '\r' && bytes.HasPrefix(b[i+1:], []byte("\n")):
+		case Invisible(r) || run > MaxCombiningRun:
+			return false
+		}
+		i += size
+	}
+	return true
 }

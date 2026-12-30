@@ -1,0 +1,287 @@
+# Names in results that the search for credentials finds, but that don't make
+# their operation one to refuse (docs/11 D7).
+#
+#   service:Name operations:hash reason
+#
+# Name is "Shape.Member" for a member of a result, or an operation that makes an
+# address. An entry holds for one set of operations: how many, and a hash of
+# their names. When another one returns the name, the generator prints the new
+# set. Look at the operations it lists before copying that here. An operation with a name that isn't here needs an entry in
+# operations.txt, which also says what is refused.
+
+accessanalyzer:SecretsManagerSecretConfiguration.secretPolicy 1:4391bba1 the name of a setting, an address, a public key or another word that only sounds like a credential
+amplifyuibuilder:FormStyleConfig.tokenReference 4:a631db42 the name of a setting, an address, a public key or another word that only sounds like a credential
+apigateway:Authorizer.authorizerCredentials 4:a2591819 the name of a setting, an address, a public key or another word that only sounds like a credential
+apigateway:Integration.credentials 10:7106c83b the name of a setting, an address, a public key or another word that only sounds like a credential
+appflow:OAuth2Defaults.authCodeUrls 2:83805f55 the name of a setting, an address, a public key or another word that only sounds like a credential
+appflow:OAuth2Defaults.tokenUrls 2:83805f55 the name of a setting, an address, a public key or another word that only sounds like a credential
+appflow:OAuth2Properties.tokenUrlCustomProperties 1:cadca9a7 the name of a setting, an address, a public key or another word that only sounds like a credential
+appintegrations:AuthConfig.CredentialProviderIdentifier 1:9cdaf339 the name of a setting, an address, a public key or another word that only sounds like a credential
+artifact:GetTermForReportResponse.termToken 1:fe6b22b0 the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock-agentcore-control:Oauth2AuthorizationServerMetadata.tokenEndpointAuthMethods 3:d3afc1b0 the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock-agentcore-control:TokenExchangeGrantTypeConfigType.actorTokenScopes 3:d3afc1b0 the name of a setting, an address, a public key or another word that only sounds like a credential
+bedrock:Offer.offerToken 1:a60d16e6 the name of a setting, an address, a public key or another word that only sounds like a credential
+cloudsearch:AnalysisOptions.JapaneseTokenizationDictionary 3:08fd9707 the name of a setting, an address, a public key or another word that only sounds like a credential
+codedeploy:ListGitHubAccountTokenNamesOutput.tokenNameList 1:950a3404 the name of a setting, an address, a public key or another word that only sounds like a credential
+cognito-idp:LambdaConfigType.PreTokenGeneration 3:3535be9f the name of a setting, an address, a public key or another word that only sounds like a credential
+cognito-idp:ListClientMetadataURLs 1:a4d36207 the name of a setting, an address, a public key or another word that only sounds like a credential
+context:WorkforceSignInConfig.signInUrl 4:db6a9c1c the name of a setting, an address, a public key or another word that only sounds like a credential
+credentialbroker-control:SubjectTokenSourceConfiguration.credentialProvider 3:cc16233d the name of a setting, an address, a public key or another word that only sounds like a credential
+credentialbroker-control:TokenExchangeActorConfigurationOutput.actorTokenScopes 3:cc16233d the name of a setting, an address, a public key or another word that only sounds like a credential
+devops-agent:RegisteredAzureIdentityDetails.webIdentityTokenAudiences 2:714efe35 the name of a setting, an address, a public key or another word that only sounds like a credential
+devops-guru:LogAnomalyClass.LogAnomalyToken 1:c75e5ae7 the name of a setting, an address, a public key or another word that only sounds like a credential
+ec2:ClientVpnTrustProvider.PublicSigningKeyUrl 1:4679a66f the name of a setting, an address, a public key or another word that only sounds like a credential
+ec2:DeviceOptions.PublicSigningKeyUrl 6:63217c01 the name of a setting, an address, a public key or another word that only sounds like a credential
+ecr:CreatePullThroughCacheRuleResponse.upstreamRegistryUrl 1:78817ca4 the name of a setting, an address, a public key or another word that only sounds like a credential
+ecr:DeletePullThroughCacheRuleResponse.upstreamRegistryUrl 1:b9a290d7 the name of a setting, an address, a public key or another word that only sounds like a credential
+ecr:PullThroughCacheRule.upstreamRegistryUrl 1:371e1a85 the name of a setting, an address, a public key or another word that only sounds like a credential
+ecr:ValidatePullThroughCacheRuleResponse.upstreamRegistryUrl 1:04557604 the name of a setting, an address, a public key or another word that only sounds like a credential
+ecs:ContainerDefinition.credentialSpecs 4:a18ef72a the name of a setting, an address, a public key or another word that only sounds like a credential
+glue:OAuth2Properties.TokenUrlParametersMap 2:b9f52526 the name of a setting, an address, a public key or another word that only sounds like a credential
+guardduty:InvestigationThreatAssessment.CredentialCompromise 1:0ef94124 the name of a setting, an address, a public key or another word that only sounds like a credential
+iam:ServiceSpecificCredentialMetadata.ServiceCredentialAlias 1:0038f108 the name of a setting, an address, a public key or another word that only sounds like a credential
+iam:WorkloadIdentityOutboundSigners.BundleEndpointUrl 2:e4bbde02 the name of a setting, an address, a public key or another word that only sounds like a credential
+imagebuilder:InstanceMetadataOptions.httpTokens 2:e92c93d7 the name of a setting, an address, a public key or another word that only sounds like a credential
+iot:AuthorizerDescription.tokenSigningPublicKeys 2:bf7f4c00 the name of a setting, an address, a public key or another word that only sounds like a credential
+ivs-realtime:PublicKey.publicKeyMaterial 2:928542a5 the name of a setting, an address, a public key or another word that only sounds like a credential
+kendra:ListThesauri 1:8faa7741 the name of a setting, an address, a public key or another word that only sounds like a credential
+kms:RotationsListEntry.KeyMaterialDescription 1:244df2ad the name of a setting, an address, a public key or another word that only sounds like a credential
+license-manager:TokenData.TokenProperties 1:7be38c8c the name of a setting, an address, a public key or another word that only sounds like a credential
+lightsail:WafAtpConfig.passwordField 2:d0f73111 the name of a setting, an address, a public key or another word that only sounds like a credential
+logs:PatternToken.tokenString 1:bc6a64cf the name of a setting, an address, a public key or another word that only sounds like a credential
+mediatailor:SecretsManagerAccessTokenConfiguration.SecretStringKey 4:7e2d764f the name of a setting, an address, a public key or another word that only sounds like a credential
+omics:RegistryMapping.upstreamRegistryUrl 2:3ffeae2c the name of a setting, an address, a public key or another word that only sounds like a credential
+qbusiness:OAuth2ClientCredentialConfiguration.authorizationUrl 1:3588ac1c the name of a setting, an address, a public key or another word that only sounds like a credential
+qbusiness:OpenIDConnectProviderConfiguration.secretsRole 1:c8edf15a the name of a setting, an address, a public key or another word that only sounds like a credential
+qconnect:RemoveKnowledgeBaseTemplateUri 1:45b69619 the name of a setting, an address, a public key or another word that only sounds like a credential
+qconnect:UpdateKnowledgeBaseTemplateUri 1:01e5e655 the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:OAuthClientApplication.OAuthAuthorizationEndpointUrl 1:cb712a4f the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:OAuthParameters.IdentityProviderCACertificatesBundleS3Uri 3:c42320ce the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:User.ExternalLoginFederationProviderUrl 3:a72aed74 the name of a setting, an address, a public key or another word that only sounds like a credential
+quicksight:WebCrawlerParameters.LoginPageUrl 3:c42320ce the name of a setting, an address, a public key or another word that only sounds like a credential
+sagemaker:UiConfig.UiTemplateS3Uri 1:acda3159 the name of a setting, an address, a public key or another word that only sounds like a credential
+secretsmanager:ExternalSecretRotationMetadataItem.Key 2:ef2d38c1 the name of a setting, an address, a public key or another word that only sounds like a credential
+secretsmanager:ExternalSecretRotationMetadataItem.Value 2:ef2d38c1 the name of a setting, an address, a public key or another word that only sounds like a credential
+secretsmanager:SecretListEntry.SecretVersionsToStages 1:161d6f2b the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:AwsApiGatewayRestApiDetails.ApiKeySource 1:48308f89 the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:AwsAutoScalingLaunchConfigurationMetadataOptions.HttpTokens 1:48308f89 the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:AwsCodeBuildProjectEnvironmentRegistryCredential.CredentialProvider 1:48308f89 the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:AwsEc2InstanceMetadataOptions.HttpTokens 1:48308f89 the name of a setting, an address, a public key or another word that only sounds like a credential
+securityhub:AwsEc2LaunchTemplateDataMetadataOptionsDetails.HttpTokens 1:48308f89 the name of a setting, an address, a public key or another word that only sounds like a credential
+transfer:SftpConnectorConfig.OrderedUserSecretVersionStages 1:e614faa5 the name of a setting, an address, a public key or another word that only sounds like a credential
+wafv2:APIKeySummary.TokenDomains 1:730a2176 the name of a setting, an address, a public key or another word that only sounds like a credential
+wafv2:GetDecryptedAPIKeyResponse.TokenDomains 1:f1a56ddf the name of a setting, an address, a public key or another word that only sounds like a credential
+wafv2:WebACL.TokenDomains 2:4dbe87b4 the name of a setting, an address, a public key or another word that only sounds like a credential
+wickr:RegisterOidcConfigTestResponse.tokenEndpointAuthMethodsSupported 1:99ea6e54 the name of a setting, an address, a public key or another word that only sounds like a credential
+wisdom:RemoveKnowledgeBaseTemplateUri 1:c17f3f4e the name of a setting, an address, a public key or another word that only sounds like a credential
+wisdom:UpdateKnowledgeBaseTemplateUri 1:de5ed7f2 the name of a setting, an address, a public key or another word that only sounds like a credential
+workspaces:AgenticConnectorOAuthConfig.AuthorizationUrl 2:28086774 the name of a setting, an address, a public key or another word that only sounds like a credential
+workspaces:DefaultClientBrandingAttributes.ForgotPasswordLink 2:0cb7c67b the name of a setting, an address, a public key or another word that only sounds like a credential
+workspaces:IosClientBrandingAttributes.ForgotPasswordLink 2:0cb7c67b the name of a setting, an address, a public key or another word that only sounds like a credential
+
+apprunner:CodeConfigurationValues.RuntimeEnvironmentSecrets 6:6f433877 points to a secret kept elsewhere
+apprunner:ImageConfiguration.RuntimeEnvironmentSecrets 6:6f433877 points to a secret kept elsewhere
+batch:RepositoryCredentials.credentialsParameter 2:24c1f5fb points to a secret kept elsewhere
+codebuild:RegistryCredential.credential 13:df54f196 points to a secret kept elsewhere
+ec2:RegisteredInstance.SqlServerCredentials 4:5a66ad16 points to a secret kept elsewhere
+ecs:ExpressGatewayRepositoryCredentials.credentialsParameter 4:2df4c46d points to a secret kept elsewhere
+ecs:FSxWindowsFileServerAuthorizationConfig.credentialsParameter 4:a18ef72a points to a secret kept elsewhere
+ecs:RepositoryCredentials.credentialsParameter 5:23e42129 points to a secret kept elsewhere
+fsx:SelfManagedActiveDirectoryAttributes.DomainJoinServiceAccountSecret 21:6539e65f points to a secret kept elsewhere
+kafka:ListScramSecretsResponse.SecretArnList 1:d1359e4a points to a secret kept elsewhere
+kendra:BasicAuthenticationConfiguration.Credentials 1:7b35fe4e points to a secret kept elsewhere
+kendra:ProxyConfiguration.Credentials 1:7b35fe4e points to a secret kept elsewhere
+mediaconvert:CmfcSettings.CertificateSecret 13:7a45f2b3 points to a secret kept elsewhere
+mediaconvert:Mp4Settings.CertificateSecret 13:7a45f2b3 points to a secret kept elsewhere
+mediaconvert:MpdSettings.CertificateSecret 13:7a45f2b3 points to a secret kept elsewhere
+mediapackage-vod:Authorization.CdnIdentifierSecret 5:2ba3886e points to a secret kept elsewhere
+mediapackage:Authorization.CdnIdentifierSecret 4:c86e6cea points to a secret kept elsewhere
+securityhub:AwsEcsTaskDefinitionContainerDefinitionsRepositoryCredentialsDetails.CredentialsParameter 1:48308f89 points to a secret kept elsewhere
+
+ec2:GetPasswordDataResult.PasswordData 1:50d00a29 masked, encrypted, or wrapped with another key
+fsx:OntapFileSystemConfiguration.FsxAdminPassword 18:a446c616 masked, encrypted, or wrapped with another key
+kms:EncapsulateResponse.SharedSecretCiphertextBlob 1:5feb9557 masked, encrypted, or wrapped with another key
+kms:GenerateDataKeyPairResponse.PrivateKeyCiphertextBlob 1:c64e1a84 masked, encrypted, or wrapped with another key
+kms:GenerateDataKeyPairWithoutPlaintextResponse.PrivateKeyCiphertextBlob 1:1046b14f masked, encrypted, or wrapped with another key
+payment-cryptography-data:WrappedWorkingKey.WrappedKeyMaterial 1:f95914d9 masked, encrypted, or wrapped with another key
+
+appconfigdata:GetLatestConfigurationResponse.NextPollConfigurationToken 1:9900d609 a handle for one job, request, purchase or revision; using it takes AWS credentials
+appconfigdata:StartConfigurationSessionResponse.InitialConfigurationToken 1:d14eabd9 a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudcontrol:ProgressEvent.HooksRequestToken 6:04a1f5a7 a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudcontrol:ProgressEvent.RequestToken 6:04a1f5a7 a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudformation:ListTypeRegistrationsOutput.RegistrationTokenList 1:7e03b18c a handle for one job, request, purchase or revision; using it takes AWS credentials
+cloudformation:RegisterTypeOutput.RegistrationToken 1:bf12e55c a handle for one job, request, purchase or revision; using it takes AWS credentials
+codepipeline:ActionExecution.token 1:10f69e80 a handle for one job, request, purchase or revision; using it takes AWS credentials
+codepipeline:RuleExecution.token 1:10f69e80 a handle for one job, request, purchase or revision; using it takes AWS credentials
+config:EvaluationResult.ResultToken 2:de7b0ca3 a handle for one job, request, purchase or revision; using it takes AWS credentials
+ec2:ScheduledInstanceAvailability.PurchaseToken 1:b44ab086 a handle for one job, request, purchase or revision; using it takes AWS credentials
+entityresolution:AddPolicyStatementOutput.token 1:5ef050c9 a handle for one job, request, purchase or revision; using it takes AWS credentials
+entityresolution:DeletePolicyStatementOutput.token 1:4711f962 a handle for one job, request, purchase or revision; using it takes AWS credentials
+entityresolution:GetPolicyOutput.token 1:9dec4957 a handle for one job, request, purchase or revision; using it takes AWS credentials
+entityresolution:PutPolicyOutput.token 1:b60688ac a handle for one job, request, purchase or revision; using it takes AWS credentials
+inspector:CreateExclusionsPreviewResponse.previewToken 1:3be33e99 a handle for one job, request, purchase or revision; using it takes AWS credentials
+kendra:FeaturedResultsItem.FeedbackToken 1:5b6ccb3c a handle for one job, request, purchase or revision; using it takes AWS credentials
+kendra:QueryResultItem.FeedbackToken 1:5b6ccb3c a handle for one job, request, purchase or revision; using it takes AWS credentials
+kinesisanalyticsv2:ApplicationDetail.ConditionalToken 5:e574bc76 a handle for one job, request, purchase or revision; using it takes AWS credentials
+kms:CreateGrantResponse.GrantToken 1:f9a2ddc1 a handle for one job, request, purchase or revision; using it takes AWS credentials
+kms:GetParametersForImportResponse.ImportToken 1:df1493fd a handle for one job, request, purchase or revision; using it takes AWS credentials
+lakeformation:WorkUnitRange.WorkUnitToken 1:dea16599 a handle for one job, request, purchase or revision; using it takes AWS credentials
+lambda:CheckpointDurableExecutionResponse.CheckpointToken 1:5534c088 a handle for one job, request, purchase or revision; using it takes AWS credentials
+license-manager:ExtendLicenseConsumptionResponse.LicenseConsumptionToken 1:21981960 a handle for one job, request, purchase or revision; using it takes AWS credentials
+neptunedata:FastResetToken.token 1:908136c8 a handle for one job, request, purchase or revision; using it takes AWS credentials
+payment-cryptography:GetParametersForExportOutput.ExportToken 1:33d98b08 a handle for one job, request, purchase or revision; using it takes AWS credentials
+payment-cryptography:GetParametersForImportOutput.ImportToken 1:edeb759a a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:CaseSummarizationChunkDataDetails.nextChunkToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:EmailGenerativeAnswerChunkDataDetails.nextChunkToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:EmailOverviewChunkDataDetails.nextChunkToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:EmailResponseChunkDataDetails.nextChunkToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:GenerativeChunkDataDetails.nextChunkToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:GetNextMessageResponse.nextMessageToken 1:fc5896ff a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:NotesChunkDataDetails.nextChunkToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:ProactiveRecommendationDataDetails.nextMessageToken 2:bc3c3027 a handle for one job, request, purchase or revision; using it takes AWS credentials
+qconnect:SendMessageResponse.nextMessageToken 1:8e8f2623 a handle for one job, request, purchase or revision; using it takes AWS credentials
+sagemaker:CallbackStepMetadata.CallbackToken 1:5ca3838e a handle for one job, request, purchase or revision; using it takes AWS credentials
+securityhub:CreateProviderDeploymentResponse.DeploymentRequestToken 1:7053290a a handle for one job, request, purchase or revision; using it takes AWS credentials
+securityhub:GetProviderDeploymentResponse.DeploymentRequestToken 1:bc475b47 a handle for one job, request, purchase or revision; using it takes AWS credentials
+securityhub:StartProviderDeploymentResponse.DeploymentRequestToken 1:07fd990a a handle for one job, request, purchase or revision; using it takes AWS credentials
+securityhub:UpdateProviderDeploymentResponse.DeploymentRequestToken 1:e790aaa2 a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:CopyProductOutput.CopyProductToken 1:bca70116 a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:CreatePortfolioShareOutput.PortfolioShareToken 1:fa167d0a a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:DeletePortfolioShareOutput.PortfolioShareToken 1:feccb46c a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:DescribePortfolioShareStatusOutput.PortfolioShareToken 1:5bff0ac1 a handle for one job, request, purchase or revision; using it takes AWS credentials
+servicecatalog:UpdatePortfolioShareOutput.PortfolioShareToken 1:0a618549 a handle for one job, request, purchase or revision; using it takes AWS credentials
+stepfunctions:GetActivityTaskOutput.taskToken 1:f75a9585 a handle for one job, request, purchase or revision; using it takes AWS credentials
+swf:ActivityTask.taskToken 1:b7140625 a handle for one job, request, purchase or revision; using it takes AWS credentials
+swf:DecisionTask.taskToken 1:347e19de a handle for one job, request, purchase or revision; using it takes AWS credentials
+xray:StartTraceRetrievalResult.RetrievalToken 1:a8c8aa4b a handle for one job, request, purchase or revision; using it takes AWS credentials
+
+chime-sdk-identity:EndpointAttributes.DeviceToken 1:da406533 the address of a device or a proof of ownership, meant to be published or sent to
+chime-sdk-identity:EndpointAttributes.VoipDeviceToken 1:da406533 the address of a device or a proof of ownership, meant to be published or sent to
+continuum:TargetDomainDnsVerification.token 3:cfd9fcf7 the address of a device or a proof of ownership, meant to be published or sent to
+continuum:TargetDomainHttpVerification.token 3:cfd9fcf7 the address of a device or a proof of ownership, meant to be published or sent to
+ec2:IpamExternalResourceVerificationToken.TokenValue 3:48411edf the address of a device or a proof of ownership, meant to be published or sent to
+pinpoint-email:DkimAttributes.Tokens 2:965f75c5 the address of a device or a proof of ownership, meant to be published or sent to
+pinpoint:EndpointMessageResult.UpdatedToken 3:0a6367d9 the address of a device or a proof of ownership, meant to be published or sent to
+pinpoint:MessageResult.UpdatedToken 2:50a1c358 the address of a device or a proof of ownership, meant to be published or sent to
+securityagent:DnsVerification.token 3:50ec2b7c the address of a device or a proof of ownership, meant to be published or sent to
+securityagent:HttpVerification.token 3:50ec2b7c the address of a device or a proof of ownership, meant to be published or sent to
+ses:IdentityDkimAttributes.DkimTokens 1:94cfd8f2 the address of a device or a proof of ownership, meant to be published or sent to
+ses:IdentityVerificationAttributes.VerificationToken 1:e4eaa8a3 the address of a device or a proof of ownership, meant to be published or sent to
+ses:VerifyDomainDkimResponse.DkimTokens 1:2cbde6e0 the address of a device or a proof of ownership, meant to be published or sent to
+ses:VerifyDomainIdentityResponse.VerificationToken 1:4bc4bffa the address of a device or a proof of ownership, meant to be published or sent to
+sesv2:DkimAttributes.Tokens 2:7087375f the address of a device or a proof of ownership, meant to be published or sent to
+sesv2:PutEmailIdentityDkimSigningAttributesResponse.DkimTokens 1:ab88a455 the address of a device or a proof of ownership, meant to be published or sent to
+
+amplify:GetArtifactUrl 1:ca9c1c10 a link to one file, good for minutes or hours: data
+artifact:ExportComplianceInquiryResponse.documentPresignedUrl 1:dd6bee66 a link to one file, good for minutes or hours: data
+artifact:GetReportResponse.documentPresignedUrl 1:1ef74ef2 a link to one file, good for minutes or hours: data
+artifact:GetTermForReportResponse.documentPresignedUrl 1:fe6b22b0 a link to one file, good for minutes or hours: data
+auditmanager:GetAssessmentReportUrl 1:4565faca a link to one file, good for minutes or hours: data
+auditmanager:GetEvidenceFileUploadUrl 1:3d7d176d a link to one file, good for minutes or hours: data
+bedrock-agent-runtime:GetDocumentContentResponse.presignedUrl 1:ab63f758 a link to one file, good for minutes or hours: data
+codeguru-security:CreateUploadUrl 1:35a32c0b a link to one file, good for minutes or hours: data
+cognito-idp:UserImportJobType.PreSignedUrl 5:c6dd83e0 a link to one file, good for minutes or hours: data
+connect:GetPromptFileResponse.PromptPresignedUrl 1:3dd5a5a0 a link to one file, good for minutes or hours: data
+gamelift:Event.PreSignedLogUrl 1:6ebc79f2 a link to one file, good for minutes or hours: data
+gamelift:GetGameSessionLogUrl 1:8adcef10 a link to one file, good for minutes or hours: data
+gamelift:GetGameSessionLogUrlOutput.PreSignedUrl 1:8adcef10 a link to one file, good for minutes or hours: data
+greengrassv2:GetComponentVersionArtifactResponse.preSignedUrl 1:7574d304 a link to one file, good for minutes or hours: data
+groundstation:GetAgentTaskResponseUrl 1:3340bbb1 a link to one file, good for minutes or hours: data
+groundstation:GetAgentTaskResponseUrlResponse.presignedLogUrl 1:3340bbb1 a link to one file, good for minutes or hours: data
+lexv2-models:CreateUploadUrl 1:dc10eb7e a link to one file, good for minutes or hours: data
+lexv2-models:GetTestExecutionArtifactsUrl 1:0bcac8e0 a link to one file, good for minutes or hours: data
+mailmanager:CreateAddressListImportJobResponse.PreSignedUrl 1:79084e14 a link to one file, good for minutes or hours: data
+mailmanager:GetAddressListImportJobResponse.PreSignedUrl 1:c40236cb a link to one file, good for minutes or hours: data
+mailmanager:ImportJob.PreSignedUrl 1:179e8611 a link to one file, good for minutes or hours: data
+mturk:GetFileUploadURL 1:b00a7b39 a link to one file, good for minutes or hours: data
+partnercentral-selling:GetCustomerAccountBulkJobReportUrl 1:986ec585 a link to one file, good for minutes or hours: data
+partnercentral-selling:GetOpportunityBulkJobReportUrl 1:befcadf9 a link to one file, good for minutes or hours: data
+pricing:GetPriceListFileUrl 1:070fd78d a link to one file, good for minutes or hours: data
+qapps:CreatePresignedUrl 1:9243bf59 a link to one file, good for minutes or hours: data
+qapps:CreatePresignedUrlOutput.presignedUrl 1:9243bf59 a link to one file, good for minutes or hours: data
+qbusiness:GetDocumentContentResponse.presignedUrl 1:7e9e1b88 a link to one file, good for minutes or hours: data
+sagemaker:CreateHubContentPresignedUrls 1:40b081a8 a link to one file, good for minutes or hours: data
+security-ir:GetCaseAttachmentDownloadUrl 1:f8f39902 a link to one file, good for minutes or hours: data
+security-ir:GetCaseAttachmentDownloadUrlResponse.attachmentPresignedUrl 1:f8f39902 a link to one file, good for minutes or hours: data
+security-ir:GetCaseAttachmentUploadUrl 1:aa6bc0ef a link to one file, good for minutes or hours: data
+security-ir:GetCaseAttachmentUploadUrlResponse.attachmentPresignedUrl 1:aa6bc0ef a link to one file, good for minutes or hours: data
+taxsettings:GetTaxRegistrationDocumentResponse.presignedS3Url 1:3451be30 a link to one file, good for minutes or hours: data
+wafv2:GenerateMobileSdkReleaseUrl 1:ea2df2ed a link to one file, good for minutes or hours: data
+
+amplify:App.basicAuthCredentials 5:b67aacde the account's own secret, kept in a resource's settings: data
+amplify:AutoBranchCreationConfig.basicAuthCredentials 5:b67aacde the account's own secret, kept in a resource's settings: data
+amplify:Branch.basicAuthCredentials 5:4153623d the account's own secret, kept in a resource's settings: data
+appstream:ServiceAccountCredentials.AccountPassword 3:59816cff the account's own secret, kept in a resource's settings: data
+cloudhsmv2:Cluster.PreCoPassword 4:b1461745 the account's own secret, kept in a resource's settings: data
+codepipeline:WebhookAuthConfiguration.SecretToken 2:98c34acf the account's own secret, kept in a resource's settings: data
+datasync:FsxProtocolSmb.Password 2:069a3600 the account's own secret, kept in a resource's settings: data
+dms:DocDbSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:GcpMySQLSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:IBMDb2Settings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:KafkaSettings.SaslPassword 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:KafkaSettings.SslClientKeyPassword 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:MicrosoftSQLServerSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:MongoDbSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:MySQLSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:OracleSettings.AsmPassword 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:OracleSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:PostgreSQLSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:RedisSettings.AuthPassword 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:RedshiftSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+dms:SybaseSettings.Password 4:f5bb3d68 the account's own secret, kept in a resource's settings: data
+docdb:PendingModifiedValues.MasterUserPassword 5:09c425ed the account's own secret, kept in a resource's settings: data
+ds:RadiusSettings.SharedSecret 1:4541de87 the account's own secret, kept in a resource's settings: data
+ec2:OidcOptions.ClientSecret 6:63217c01 the account's own secret, kept in a resource's settings: data
+ec2:VerifiedAccessInstanceUserTrustProviderClientConfiguration.ClientSecret 1:aa1356e9 the account's own secret, kept in a resource's settings: data
+elbv2:AuthenticateOidcActionConfig.ClientSecret 7:ef7a9a6b the account's own secret, kept in a resource's settings: data
+firehose:SplunkDestinationDescription.HECToken 1:454df103 the account's own secret, kept in a resource's settings: data
+grafana:WorkspaceDescription.grafanaToken 6:da88480d the account's own secret, kept in a resource's settings: data
+grafana:WorkspaceSummary.grafanaToken 1:c540878c the account's own secret, kept in a resource's settings: data
+invoicing:ProcurementPortalPreference.ProcurementPortalSharedSecret 1:13d5ccea the account's own secret, kept in a resource's settings: data
+invoicing:TestEnvPreference.ProcurementPortalSharedSecret 1:13d5ccea the account's own secret, kept in a resource's settings: data
+iot:SalesforceAction.token 1:cfda1a64 the account's own secret, kept in a resource's settings: data
+lexv2-models:EncryptionSetting.associatedTranscriptsPassword 3:3734313e the account's own secret, kept in a resource's settings: data
+lexv2-models:EncryptionSetting.botLocaleExportPassword 3:3734313e the account's own secret, kept in a resource's settings: data
+lightsail:PendingModifiedRelationalDatabaseValues.masterUserPassword 2:4098c73d the account's own secret, kept in a resource's settings: data
+medialive:HlsAkamaiSettings.Token 8:a5ffced3 the account's own secret, kept in a resource's settings: data
+neptune:PendingModifiedValues.MasterUserPassword 5:a90fdb88 the account's own secret, kept in a resource's settings: data
+pinpoint:BaiduChannelResponse.Credential 3:518b8b40 the account's own secret, kept in a resource's settings: data
+pinpoint:GCMChannelResponse.Credential 3:84fcb837 the account's own secret, kept in a resource's settings: data
+quicksight:AssetBundleImportJobDataSourceCredentialPair.Password 1:9ee8cf35 the account's own secret, kept in a resource's settings: data
+rds:ClusterPendingModifiedValues.MasterUserPassword 12:de5e0d89 the account's own secret, kept in a resource's settings: data
+rds:PendingModifiedValues.MasterUserPassword 13:45dd85e4 the account's own secret, kept in a resource's settings: data
+rds:TenantDatabasePendingModifiedValues.MasterUserPassword 4:5694e5ec the account's own secret, kept in a resource's settings: data
+redshift:PendingModifiedValues.MasterUserPassword 17:67512f73 the account's own secret, kept in a resource's settings: data
+storagegateway:ChapInfo.SecretToAuthenticateInitiator 1:74263b6f the account's own secret, kept in a resource's settings: data
+storagegateway:ChapInfo.SecretToAuthenticateTarget 1:74263b6f the account's own secret, kept in a resource's settings: data
+wickr:GetOpentdfConfigResponse.clientSecret 1:01d03cf1 the account's own secret, kept in a resource's settings: data
+wickr:RegisterOidcConfigResponse.clientSecret 1:b37edb41 the account's own secret, kept in a resource's settings: data
+wickr:RegisterOidcConfigResponse.secret 1:b37edb41 the account's own secret, kept in a resource's settings: data
+wickr:RegisterOpentdfConfigResponse.clientSecret 1:543f9975 the account's own secret, kept in a resource's settings: data
+
+securityhub:AwsCodeBuildProjectEnvironmentRegistryCredential.Credential 1:48308f89 a finding's copy of a resource's settings: data
+securityhub:AwsEc2VpnConnectionDetails.CustomerGatewayConfiguration 1:48308f89 a finding's copy of a resource's settings: data
+securityhub:AwsEc2VpnConnectionOptionsTunnelOptionsDetails.PreSharedKey 1:48308f89 a finding's copy of a resource's settings: data
+securityhub:AwsOpenSearchServiceDomainMasterUserOptionsDetails.MasterUserPassword 1:48308f89 a finding's copy of a resource's settings: data
+securityhub:AwsRdsDbPendingModifiedValues.MasterUserPassword 1:48308f89 a finding's copy of a resource's settings: data
+securityhub:AwsRedshiftClusterPendingModifiedValues.MasterUserPassword 1:48308f89 a finding's copy of a resource's settings: data
+
+kms:DecapsulateResponse.SharedSecret 1:ac46be50 what a secret store or a key service is asked for: data
+kms:DeriveSharedSecretResponse.SharedSecret 1:978a2fa8 what a secret store or a key service is asked for: data
+kms:EncapsulateResponse.SharedSecret 1:5feb9557 what a secret store or a key service is asked for: data
+kms:GenerateDataKeyPairResponse.PrivateKeyPlaintext 1:c64e1a84 what a secret store or a key service is asked for: data
+secretsmanager:GetRandomPasswordResponse.RandomPassword 1:173f3456 what a secret store or a key service is asked for: data
+secretsmanager:GetSecretValueResponse.SecretBinary 1:0191c52d what a secret store or a key service is asked for: data
+secretsmanager:GetSecretValueResponse.SecretString 1:0191c52d what a secret store or a key service is asked for: data
+secretsmanager:SecretValueEntry.SecretBinary 1:dceb847c what a secret store or a key service is asked for: data
+secretsmanager:SecretValueEntry.SecretString 1:dceb847c what a secret store or a key service is asked for: data
+
+codecatalyst:GetSourceRepositoryCloneUrls 1:6b4bf915 an address; using it takes a credential that this result does not show
+devops-agent:Webhook.webhookUrl 1:7949e563 an address; using it takes a credential that this result does not show
+securityagent:GetIntegrationOutput.webhookUrl 1:1f57f4e7 an address; using it takes a credential that this result does not show
+securityagent:IntegrationSummary.webhookUrl 1:700931d2 an address; using it takes a credential that this result does not show
+sqs:GetQueueUrl 1:ac182a06 an address; using it takes a credential that this result does not show
+
+context:AuthorizationRequired.authorizationUrl 3:d7d69603 a consent link that works once and only for the caller's identity
+
+sesv2:CreateDnsSetupUrl 1:27922c74 a link where the domain's owner signs in to the DNS provider to approve

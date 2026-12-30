@@ -19,6 +19,7 @@ import (
 	"github.com/Tuhis/Nyyrikki/internal/api"
 	"github.com/Tuhis/Nyyrikki/internal/audit"
 	"github.com/Tuhis/Nyyrikki/internal/authn"
+	"github.com/Tuhis/Nyyrikki/internal/awstarget"
 	"github.com/Tuhis/Nyyrikki/internal/codes"
 	"github.com/Tuhis/Nyyrikki/internal/config"
 	"github.com/Tuhis/Nyyrikki/internal/decision"
@@ -351,6 +352,10 @@ func buildRequest(typ string, t *config.Target, args []string, stdin []byte, int
 		// The file is checked here, without any key (docs/10 D4): a
 		// request nobody could run never reaches the approver.
 		return sopstarget.Parse(args, stdin, interactive, t.SOPS.GCPKMS.Keys)
+	case codes.TypeAWS:
+		// Checked against the CLI's own commands, without running it
+		// (docs/11 D5).
+		return awstarget.Parse(args, stdin, interactive, t.AWS.Regions)
 	}
 	c, err := request.Parse(args, stdin, interactive)
 	if err != nil {

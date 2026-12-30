@@ -294,7 +294,8 @@ func TestHostCheckElevationFactsMissing(t *testing.T) {
 }
 
 // TestHostCheckElevationParallel: an elevation's checks run in parallel,
-// at most four at a time, and all finish before the prompt.
+// four at a time, and all finish before the prompt. Each check waits until
+// three others run with it, so checks that aren't parallel never pass.
 func TestHostCheckElevationParallel(t *testing.T) {
 	e := newEnv(t)
 	var names []string
@@ -303,41 +304,50 @@ func TestHostCheckElevationParallel(t *testing.T) {
 		names = append(names, n)
 		e.cfg.Targets = append(e.cfg.Targets, config.Target{Name: n, Humans: []string{"owner"}, SSH: &config.SSHTarget{Address: n + ".example.com:22"}})
 	}
-	slow := &slowHosts{delay: 100 * time.Millisecond}
-	p, err := decision.New(context.Background(), decision.Config{Config: e.cfg, DB: e.db, Audit: e.audit, Asker: e.asker, Introspector: e.intro, Hosts: slow, Now: e.clock.now})
+	hosts := &meetingHosts{size: 4, met: make(chan struct{})}
+	p, err := decision.New(context.Background(), decision.Config{Config: e.cfg, DB: e.db, Audit: e.audit, Asker: e.asker, Introspector: e.intro, Hosts: hosts, Now: e.clock.now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer p.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	start := time.Now()
 	go p.Elevate(ctx, decision.ElevateRequest{Principal: principal("agent-a"), Targets: names, Reason: "r"})
 	e.prompt()
-	took := time.Since(start)
-	slow.mu.Lock()
-	defer slow.mu.Unlock()
-	if slow.done != 8 || slow.max > 4 || slow.max < 2 {
-		t.Fatalf("done %d, at most %d at once", slow.done, slow.max)
-	}
-	if took > 700*time.Millisecond {
-		t.Fatalf("checks took %v: not parallel", took)
+	hosts.mu.Lock()
+	defer hosts.mu.Unlock()
+	if hosts.done != 8 || hosts.max != 4 {
+		t.Fatalf("done %d, at most %d at once", hosts.done, hosts.max)
 	}
 }
 
-type slowHosts struct {
-	delay    time.Duration
+// meetingHosts holds each check until size of them are in flight.
+type meetingHosts struct {
+	size     int
 	mu       sync.Mutex
 	cur, max int
 	done     int
+	arrived  int
+	met      chan struct{} // closed when the current group is complete
 }
 
-func (s *slowHosts) CheckHost(context.Context, string) (decision.HostFacts, error) {
+func (s *meetingHosts) CheckHost(ctx context.Context, _ string) (decision.HostFacts, error) {
 	s.mu.Lock()
 	s.cur++
 	s.max = max(s.max, s.cur)
+	s.arrived++
+	met := s.met
+	if s.arrived%s.size == 0 {
+		close(met)
+		s.met = make(chan struct{})
+	}
 	s.mu.Unlock()
-	time.Sleep(s.delay)
+	select {
+	case <-met:
+	case <-ctx.Done():
+		return decision.HostFacts{}, ctx.Err()
+	}
+	time.Sleep(50 * time.Millisecond) // time for one too many to show in max
 	s.mu.Lock()
 	s.cur--
 	s.done++

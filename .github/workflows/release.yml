@@ -53,7 +53,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: "1.26.x"
+          go-version: "1.27.x"
+          # The runner image has a Go that setup-go finds by itself. Without
+          # this, a release would be built with that patch even when a newer
+          # one fixes a vulnerability.
+          check-latest: true
+          # No cache, neither GitHub's nor the runners' shared volume
+          # (.github/actions/setup-go): Go doesn't verify build cache
+          # entries, and nothing another job built belongs in a release.
+          cache: false
       - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
       # The installer checks the bootstrap cosign against digests in the
       # action itself, then the requested version's key-less signature.
