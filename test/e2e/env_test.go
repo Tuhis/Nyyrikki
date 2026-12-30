@@ -256,7 +256,7 @@ const tmpfsMagic = 0x01021994 // statfs(2)
 
 // onTmpfs reports whether dir is on a tmpfs. The self-hosted runners' work
 // volume is; their docker store is a network disk whose fsyncs, under
-// load, took longer than etcd and the audit log wait (2026-12-30).
+// load, took longer than an audit write may (e2e.yml has the numbers).
 func onTmpfs(t *testing.T, dir string) bool {
 	t.Helper()
 	var fs syscall.Statfs_t

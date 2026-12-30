@@ -69,6 +69,12 @@ jobs:
           # fake Bot API's binary and key pair) into containers. On a
           # self-hosted runner dockerd is a sidecar that sees only the work
           # volume, so they go there.
+          #
+          # That volume is in RAM there, so the test also keeps the cluster's
+          # etcd and Nyyrikki's database on it. Measured side by side on that
+          # pool, on a busy cluster (2026-12-30): an fsync took up to 6.3 s
+          # on dockerd's Ceph volume, longer than the 5 s an audit write has,
+          # and up to 2 ms here. The volume (4 GiB) peaked at 1.1 GiB used.
           TMPDIR: ${{ runner.temp }}
         run: go test -tags e2e -count=1 -timeout 50m -v ./test/e2e/
       - if: always()
