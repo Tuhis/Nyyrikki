@@ -68,7 +68,7 @@ jobs:
       # Bumped by hand, like BuildKit below.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.4
+          cosign-release: v3.1.7
       # The CLI's licence notices (docs/09 D3, §5.3), before the image is
       # pushed: a failure here (the module proxy, an empty set) stops the
       # release before anything is published. The same go-licenses as the
