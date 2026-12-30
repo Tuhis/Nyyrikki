@@ -41,7 +41,7 @@ const (
 // Runner runs a non-interactive request of any target type
 // (runner.Runners).
 type Runner interface {
-	Run(g *decision.Grant, c target.Request, timeout time.Duration) (*target.Result, error)
+	Run(ctx context.Context, g *decision.Grant, c target.Request, timeout time.Duration) (*target.Result, error)
 }
 
 // Deps wires the server.
@@ -333,7 +333,7 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, in api.RunIn
 		out.TicketExpiresAt = exp.UTC().Format(time.RFC3339Nano)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "approved; attach to the stream with the nyyrikki CLI"}}}, out, nil
 	}
-	res, err := s.d.Runner.Run(g, c, timeout)
+	res, err := s.d.Runner.Run(ctx, g, c, timeout)
 	if err != nil && res == nil {
 		r, b := errOut(err)
 		return r, api.RunOut{Error: b}, nil

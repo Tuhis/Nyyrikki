@@ -5,6 +5,7 @@
 package runner
 
 import (
+	"context"
 	"time"
 
 	"github.com/Tuhis/Nyyrikki/internal/awstarget"
@@ -26,8 +27,10 @@ type Runners struct {
 	AWS        *awstarget.Runner
 }
 
-// Run runs a non-interactive request. g is released on every path.
-func (r Runners) Run(g *decision.Grant, req target.Request, timeout time.Duration) (*target.Result, error) {
+// Run runs a non-interactive request. ctx is the call's: a run that still
+// waits for its turn ends with it (docs/11 D15), one that has started
+// doesn't. g is released on every path.
+func (r Runners) Run(ctx context.Context, g *decision.Grant, req target.Request, timeout time.Duration) (*target.Result, error) {
 	switch c := req.(type) {
 	case *request.Canonical:
 		if r.Kubernetes != nil {
@@ -43,7 +46,7 @@ func (r Runners) Run(g *decision.Grant, req target.Request, timeout time.Duratio
 		}
 	case *awstarget.Request:
 		if r.AWS != nil {
-			return r.AWS.Run(g, c, timeout)
+			return r.AWS.Run(ctx, g, c, timeout)
 		}
 	}
 	return nil, noRunner(g)

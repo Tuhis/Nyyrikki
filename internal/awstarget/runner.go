@@ -34,6 +34,7 @@ const (
 	DetailGrantEnded          = "grant_ended"
 	DetailGrantExpired        = "grant_expired"
 	DetailTimeout             = "run_timeout"
+	DetailClientGone          = "client_gone"
 )
 
 // maxWait is how long a run waits for others to end (docs/11 D15).
@@ -43,6 +44,10 @@ const maxWait = 60 * time.Second
 // made from the base role's lasts an hour at most, and has to outlive its
 // run.
 const maxRun = maxSession - sessionSlack
+
+// deadlineSkew is how much earlier than the runner the executor may find
+// that a run's time is up. It counts from when it gets the request.
+const deadlineSkew = time.Second
 
 // Target is one AWS account (docs/11 §5.4).
 type Target struct {
@@ -244,18 +249,26 @@ func unavailable(detail, message string) error {
 	return codes.WithDetail(codes.Unavailable, detail, "%s: %s", detail, message)
 }
 
-// slot waits for a free slot (docs/11 D15): at most r.wait, and not past
-// what covers the run. The caller gives it back.
-func (r *Runner) slot(g *decision.Grant) error {
+// slot waits for a free slot (docs/11 D15): at most r.wait, not past what
+// covers the run, and not when the call has ended: like an approval, a
+// free slot then goes to nobody. The caller gives it back.
+func (r *Runner) slot(caller context.Context, g *decision.Grant) error {
 	c := coverFor(g, r.wait)
 	ctx, cancel := context.WithDeadline(g.Context(), c.deadline)
 	defer cancel()
-	if ctx.Err() == nil {
+	if ctx.Err() == nil && caller.Err() == nil {
 		select {
 		case r.slots <- struct{}{}:
-			return nil
+			if caller.Err() == nil {
+				return nil
+			}
+			<-r.slots
 		case <-ctx.Done():
+		case <-caller.Done():
 		}
+	}
+	if ctx.Err() == nil {
+		return codes.WithDetail(codes.Withdrawn, DetailClientGone, "the call ended before the command was started; nothing was run")
 	}
 	if g.Context().Err() == nil && !c.byNotAfter {
 		return unavailable(DetailBusy, "other AWS commands were still running after "+r.wait.String()+"; nothing was run")
@@ -265,8 +278,10 @@ func (r *Runner) slot(g *decision.Grant) error {
 
 // Run runs req, which g must cover, and returns what the CLI wrote
 // (docs/11 §5.1). A run that is cut returns what it wrote until then with
-// the error (docs/04 D7). g is released on every path.
-func (r *Runner) Run(g *decision.Grant, req *Request, timeout time.Duration) (*target.Result, error) {
+// the error (docs/04 D7). caller is the call's context: a run that waits
+// for a slot ends with it, one that has started doesn't, as on the other
+// target types. g is released on every path.
+func (r *Runner) Run(caller context.Context, g *decision.Grant, req *Request, timeout time.Duration) (*target.Result, error) {
 	if g == nil || req == nil {
 		return nil, codes.New(codes.Internal, "no grant or request")
 	}
@@ -284,7 +299,7 @@ func (r *Runner) Run(g *decision.Grant, req *Request, timeout time.Duration) (*t
 	if role == "" || role != g.RunAs().User {
 		return nil, r.refuse(g, req, codes.KindDecision, codes.WithDetail(codes.Internal, DetailRoleMismatch, "the role isn't the one that was approved"))
 	}
-	if err := r.slot(g); err != nil {
+	if err := r.slot(caller, g); err != nil {
 		kind := codes.KindDecision
 		if codes.Of(err) == codes.Unavailable {
 			kind = codes.KindDependencyFailed
@@ -349,12 +364,12 @@ func (r *Runner) finish(ctx context.Context, c cover, req *Request, stdout, stde
 	var ee *awsexec.Error
 	switch {
 	case err == nil:
-	case ctx.Err() != nil, errors.As(err, &ee) && ee.Detail == awsexec.DetailDeadline:
+	case ctx.Err() != nil, errors.As(err, &ee) && ee.Detail == awsexec.DetailDeadline && time.Until(c.deadline) < deadlineSkew:
 		d := c.detail()
 		exit = -1
 		rec.Kind = codes.KindRunCut
 		ret = codes.WithDetail(codes.Expired, d, "the run was cut: %s; AWS finishes what it had accepted", cutMessage(d))
-	case ee != nil && ee.Detail != awsexec.DetailExecutor:
+	case ee != nil && ee.Detail != awsexec.DetailExecutor && ee.Detail != awsexec.DetailDeadline:
 		// The CLI wasn't started.
 		message := map[string]string{
 			awsexec.DetailVersion: "the container that runs the AWS CLI has another version than this Nyyrikki",
@@ -365,6 +380,8 @@ func (r *Runner) finish(ctx context.Context, c cover, req *Request, stdout, stde
 		}
 		return nil, r.refuse(c.g, req, codes.KindDependencyFailed, unavailable(ee.Detail, message+"; nothing was run"))
 	default:
+		// Also an executor that was stopped during the run: it ends its
+		// runs as if their time were up.
 		exit = -1
 		ret = unavailable(awsexec.DetailExecutor, "the container that runs the AWS CLI can't be reached or stopped answering; the command may have run")
 	}

@@ -128,7 +128,7 @@ func list(t *testing.T) *Request { return mustParse(t, "", "sqs", "list-queues")
 
 func (e *env) run(t *testing.T, req *Request) (*target.Result, error) {
 	t.Helper()
-	res, err := e.Run(decisiontest.Grant(t.Context(), spec(req)), req, 0)
+	res, err := e.Run(t.Context(), decisiontest.Grant(t.Context(), spec(req)), req, 0)
 	if err != nil && strings.Contains(err.Error(), awstest.Marker) {
 		t.Errorf("the error has a credential: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestSessionSeconds(t *testing.T) {
 	// A run never outlives its session, whatever is configured.
 	e := newEnv(t, nil)
 	req := list(t)
-	if _, err := e.Run(decisiontest.Grant(t.Context(), spec(req)), req, 2*time.Hour); err != nil {
+	if _, err := e.Run(t.Context(), decisiontest.Grant(t.Context(), spec(req)), req, 2*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if ms := e.exec.Runs()[0].TimeoutMS; ms > maxRun.Milliseconds() || ms < maxRun.Milliseconds()-60_000 {
@@ -306,6 +306,9 @@ func TestNoSession(t *testing.T) {
 		"another human":    {human(func(a *awstest.Answer) { a.SourceIdentity = "other" }), DetailSTSMismatch},
 		"no human":         {human(func(a *awstest.Answer) { a.SourceIdentity = "" }), DetailSTSMismatch},
 		"no credentials":   {human(func(a *awstest.Answer) { a.NoCredentials = true }), DetailSTSMismatch},
+		"no key ID":        {human(func(a *awstest.Answer) { a.Session.AccessKeyID = "" }), DetailSTSMismatch},
+		"no secret key":    {human(func(a *awstest.Answer) { a.Session.SecretAccessKey = "" }), DetailSTSMismatch},
+		"no token":         {human(func(a *awstest.Answer) { a.Session.Token = "" }), DetailSTSMismatch},
 		"no base session":  {base(func(a *awstest.Answer) { a.NoCredentials = true }), DetailSTSMismatch},
 		"a mangled answer": {human(func(a *awstest.Answer) { a.Status, a.Code = 302, "" }), DetailSTSUnavailable},
 	} {
@@ -492,7 +495,7 @@ func TestCredentialInOutput(t *testing.T) {
 				return 0, ""
 			}
 			req := list(t)
-			res, err := e.Run(decisiontest.Grant(ctx, spec(req)), req, 0)
+			res, err := e.Run(t.Context(), decisiontest.Grant(ctx, spec(req)), req, 0)
 			want(t, err, codes.Internal, DetailCredentialInOutput)
 			if res != nil || strings.Contains(err.Error(), awstest.Marker) {
 				t.Fatalf("%+v, %v", res, err)
@@ -562,10 +565,10 @@ func TestCut(t *testing.T) {
 		end               error
 		detail            string
 	}{
-		"end now":     {end: decision.ErrEndedByApprover, detail: decision.DetailEndedByApprover},
-		"client gone": {end: context.Canceled, detail: DetailGrantEnded},
-		"expiry":      {notAfter: time.Second, detail: DetailGrantExpired},
-		"time limit":  {timeout: time.Second, detail: DetailTimeout},
+		"end now":    {end: decision.ErrEndedByApprover, detail: decision.DetailEndedByApprover},
+		"cover ends": {end: context.Canceled, detail: DetailGrantEnded},
+		"expiry":     {notAfter: time.Second, detail: DetailGrantExpired},
+		"time limit": {timeout: time.Second, detail: DetailTimeout},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -584,7 +587,7 @@ func TestCut(t *testing.T) {
 					decisiontest.End(g, tc.end)
 				}
 			}()
-			res, err := e.Run(g, req, tc.timeout)
+			res, err := e.Run(t.Context(), g, req, tc.timeout)
 			want(t, err, codes.Expired, tc.detail)
 			if string(res.Stdout) != "partial" || res.ExitCode != -1 {
 				t.Errorf("%+v", res)
@@ -597,12 +600,70 @@ func TestCut(t *testing.T) {
 
 // The executor's own deadline can come just before the runner's.
 func TestExecutorDeadline(t *testing.T) {
-	e := newEnv(t, nil)
-	e.exec.Handle = func(context.Context, awstest.Run, io.Writer, io.Writer) (int, string) {
+	e := newEnv(t, func(c *RunnerConfig) { c.Limits.DefaultTimeout = 2 * time.Second })
+	e.exec.Handle = func(_ context.Context, r awstest.Run, _, _ io.Writer) (int, string) {
+		time.Sleep(time.Duration(r.TimeoutMS)*time.Millisecond - 200*time.Millisecond)
 		return 0, awsexec.DetailDeadline
 	}
 	_, err := e.run(t, list(t))
 	want(t, err, codes.Expired, DetailTimeout)
+}
+
+// An executor that is stopped ends its runs with the same detail, long
+// before the time is up: that isn't the time limit, nor the expiry of an
+// elevation that is still live (review of #106).
+func TestExecutorStops(t *testing.T) {
+	for name, notAfter := range map[string]time.Duration{"one-off": 0, "elevation": 8 * time.Second} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, nil)
+			e.exec.Handle = func(context.Context, awstest.Run, io.Writer, io.Writer) (int, string) {
+				return 0, awsexec.DetailDeadline
+			}
+			req := list(t)
+			s := spec(req)
+			if notAfter > 0 {
+				s.NotAfter = time.Now().Add(notAfter)
+			}
+			_, err := e.Run(t.Context(), decisiontest.Grant(t.Context(), s), req, 0)
+			want(t, err, codes.Unavailable, awsexec.DetailExecutor)
+			if !strings.Contains(err.Error(), "may have run") {
+				t.Error(err)
+			}
+			e.wantKinds(t, codes.KindRunStarted, codes.KindRunFinished+" "+awsexec.DetailExecutor)
+		})
+	}
+}
+
+// What covers a run can end while STS answers: that is the reason then,
+// not STS.
+func TestCutDuringSTS(t *testing.T) {
+	e := newEnv(t, nil)
+	req := list(t)
+	g := decisiontest.Grant(t.Context(), spec(req))
+	e.sts.Change = func(c awstest.Call, _ *awstest.Answer) {
+		if c.Action == "AssumeRole" {
+			decisiontest.End(g, decision.ErrEndedByApprover)
+		}
+	}
+	res, err := e.Run(t.Context(), g, req, 0)
+	want(t, err, codes.Expired, decision.DetailEndedByApprover)
+	if res != nil || len(e.exec.Runs()) != 0 {
+		t.Error("it ran")
+	}
+	e.wantKinds(t, codes.KindDecision+" "+decision.DetailEndedByApprover)
+}
+
+// The access key's secret isn't in the log either.
+func TestAccessKeyRefused(t *testing.T) {
+	e := newEnv(t, withKey(t))
+	e.sts.Change = func(_ awstest.Call, a *awstest.Answer) {
+		a.Status, a.Code, a.Message = 403, "SignatureDoesNotMatch", "computed with "+awstest.SecretKey
+	}
+	_, err := e.run(t, list(t))
+	want(t, err, codes.Unavailable, DetailSTSDenied)
+	if !strings.Contains(e.log.String(), "computed with") {
+		t.Errorf("the log doesn't say why: %s", e.log.String())
+	}
 }
 
 // docs/11 G15: over the limit, runs wait and start in order, each with its
@@ -617,7 +678,7 @@ func TestQueue(t *testing.T) {
 		g := decisiontest.Grant(t.Context(), spec(req))
 		grants = append(grants, g)
 		go func() {
-			_, err := e.Run(g, req, 0)
+			_, err := e.Run(t.Context(), g, req, 0)
 			done <- err
 		}()
 	}
@@ -636,6 +697,7 @@ func TestQueue(t *testing.T) {
 	if n := len(e.sts.Calls()); n != 4 {
 		t.Fatalf("a waiting run called STS: %d calls", n)
 	}
+	time.Sleep(2 * time.Second) // more than the check below lets pass
 	for i := range 3 {
 		decisiontest.End(grants[i], context.Canceled)
 		if got := last(recv(t, started)); got != string(rune('c'+i)) {
@@ -661,12 +723,14 @@ func TestQueueEnds(t *testing.T) {
 	for name, tc := range map[string]struct {
 		wait, notAfter time.Duration
 		end            error
+		leaves         bool // the caller does
 		code           codes.Code
 		detail, kind   string
 	}{
-		"busy":    {wait: 500 * time.Millisecond, code: codes.Unavailable, detail: DetailBusy, kind: codes.KindDependencyFailed},
-		"expiry":  {notAfter: 500 * time.Millisecond, code: codes.Expired, detail: DetailGrantExpired, kind: codes.KindDecision},
-		"end now": {end: decision.ErrEndedByApprover, code: codes.Expired, detail: decision.DetailEndedByApprover, kind: codes.KindDecision},
+		"caller leaves": {leaves: true, code: codes.Withdrawn, detail: DetailClientGone, kind: codes.KindDecision},
+		"busy":          {wait: 500 * time.Millisecond, code: codes.Unavailable, detail: DetailBusy, kind: codes.KindDependencyFailed},
+		"expiry":        {notAfter: 500 * time.Millisecond, code: codes.Expired, detail: DetailGrantExpired, kind: codes.KindDecision},
+		"end now":       {end: decision.ErrEndedByApprover, code: codes.Expired, detail: decision.DetailEndedByApprover, kind: codes.KindDecision},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -675,7 +739,7 @@ func TestQueueEnds(t *testing.T) {
 			req := list(t)
 			first := decisiontest.Grant(t.Context(), spec(req))
 			done := make(chan error, 1)
-			go func() { _, err := e.Run(first, req, 0); done <- err }()
+			go func() { _, err := e.Run(t.Context(), first, req, 0); done <- err }()
 			recv(t, started)
 			calls, before := len(e.sts.Calls()), len(e.audit.all())
 			s := spec(req)
@@ -686,7 +750,14 @@ func TestQueueEnds(t *testing.T) {
 			if tc.end != nil {
 				time.AfterFunc(300*time.Millisecond, func() { decisiontest.End(g, tc.end) })
 			}
-			res, err := e.Run(g, req, 0)
+			caller, leave := context.WithCancel(t.Context())
+			defer leave()
+			if tc.leaves {
+				time.AfterFunc(300*time.Millisecond, leave)
+				// If it stays in the queue, the test still ends.
+				time.AfterFunc(5*time.Second, func() { decisiontest.End(g, context.Canceled) })
+			}
+			res, err := e.Run(caller, g, req, 0)
 			want(t, err, tc.code, tc.detail)
 			if res != nil || len(e.sts.Calls()) != calls || len(e.exec.Runs()) != 1 {
 				t.Error("something ran")
@@ -726,7 +797,7 @@ func TestGrantMismatch(t *testing.T) {
 			e := newEnv(t, nil)
 			s := spec(req)
 			tc.change(&s)
-			res, err := e.Run(decisiontest.Grant(t.Context(), s), req, 0)
+			res, err := e.Run(t.Context(), decisiontest.Grant(t.Context(), s), req, 0)
 			if res != nil || codes.DetailOf(err) != tc.detail {
 				t.Fatalf("%+v, %v", res, err)
 			}

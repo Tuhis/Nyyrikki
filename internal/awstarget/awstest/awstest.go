@@ -68,6 +68,8 @@ type Call struct {
 type Answer struct {
 	ARN, SourceIdentity string
 	NoCredentials       bool
+	// Session is the one in the answer.
+	Session awsexec.Session
 	// Status and Code make it an error, with Message.
 	Status        int
 	Code, Message string
@@ -128,6 +130,7 @@ func (s *STS) RoundTrip(r *http.Request) (*http.Response, error) {
 	a := Answer{
 		ARN:            "arn:aws:sts::" + role[max(0, len(role)-2)] + ":assumed-role/" + name[strings.LastIndex(name, "/")+1:] + "/" + q.Get("RoleSessionName"),
 		SourceIdentity: q.Get("SourceIdentity"),
+		Session:        Session(n),
 	}
 	if s.Change != nil {
 		s.Change(c, &a)
@@ -148,7 +151,7 @@ func (s *STS) RoundTrip(r *http.Request) (*http.Response, error) {
 		status = a.Status
 		body = "<ErrorResponse><Error><Type>Sender</Type><Code>" + esc(a.Code) + "</Code><Message>" + esc(a.Message) + "</Message></Error><RequestId>1</RequestId></ErrorResponse>"
 	} else {
-		k, creds := Session(n), ""
+		k, creds := a.Session, ""
 		if !a.NoCredentials {
 			creds = "<Credentials><AccessKeyId>" + k.AccessKeyID + "</AccessKeyId><SecretAccessKey>" + k.SecretAccessKey + "</SecretAccessKey><SessionToken>" + k.Token +
 				"</SessionToken><Expiration>" + time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + "</Expiration></Credentials>"

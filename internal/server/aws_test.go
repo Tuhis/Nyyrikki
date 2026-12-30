@@ -201,3 +201,53 @@ func TestAWSElevationAndCLI(t *testing.T) {
 		t.Errorf("audit %v", kinds)
 	}
 }
+
+// TestAWSCallerLeaves covers docs/11 D15: an approved command whose caller
+// is gone when its turn comes doesn't start; one that has started goes on.
+func TestAWSCallerLeaves(t *testing.T) {
+	e, sts, exec := startAWS(t, 1)
+	finish := make(chan struct{})
+	exec.Handle = func(ctx context.Context, _ awstest.Run, _, _ io.Writer) (int, string) {
+		select {
+		case <-finish:
+			return 0, ""
+		case <-ctx.Done():
+			return 0, "hang up"
+		}
+	}
+	find := func(kind, detail string) func() bool {
+		return func() bool {
+			return slices.ContainsFunc(e.Audit.Records(), func(r map[string]any) bool {
+				d, _ := r["detail"].(string)
+				return r["kind"] == kind && d == detail
+			})
+		}
+	}
+	ask := func(sid string) context.CancelFunc {
+		return leaver(t, e, "2025-06-18", sid, api.ToolRun, api.RunIn{Target: "aws-prod", Args: []string{"sqs", "list-queues"}, Reason: "x"})
+	}
+	dropFirst := ask("s1")
+	e.Tap(t, 1, "Approve")
+	e.Telegram.Wait(t, "the first run", func() bool { return len(exec.Runs()) == 1 })
+
+	dropSecond := ask("s2")
+	e.Tap(t, 2, "Approve")
+	e.Telegram.Wait(t, "the second approval", func() bool {
+		n := 0
+		for _, r := range e.Audit.Records() {
+			if r["kind"] == codes.KindDecision && r["decision"] == codes.Allow {
+				n++
+			}
+		}
+		return n == 2
+	})
+	dropSecond()
+	e.Telegram.Wait(t, "the end of the wait", find(codes.KindDecision, "client_gone"))
+	dropFirst()
+	time.Sleep(300 * time.Millisecond) // a cut would be recorded by now
+	close(finish)
+	e.Telegram.Wait(t, "the end of the first run", find(codes.KindRunFinished, ""))
+	if len(exec.Runs()) != 1 || len(sts.Calls()) != 2 {
+		t.Errorf("%d runs, %d STS calls", len(exec.Runs()), len(sts.Calls()))
+	}
+}
