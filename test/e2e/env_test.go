@@ -254,9 +254,10 @@ func setup(t *testing.T) *env {
 
 const tmpfsMagic = 0x01021994 // statfs(2)
 
-// onTmpfs reports whether dir is on a tmpfs. The self-hosted runners' work
-// volume is; their docker store is a network disk whose fsyncs, under
-// load, took longer than an audit write may (e2e.yml has the numbers).
+// onTmpfs reports whether dir is on a tmpfs, as the self-hosted runners'
+// work volume is. When dockerd's store there was a network disk, its
+// fsyncs, under load, took longer than an audit write may (e2e.yml has the
+// numbers).
 func onTmpfs(t *testing.T, dir string) bool {
 	t.Helper()
 	var fs syscall.Statfs_t
