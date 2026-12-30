@@ -63,7 +63,7 @@ Decisions and their reasons only. The detail, the owner decisions
 (OD1–OD16) and the measurements are in
 [`docs/01`](docs/01-foundations.md). Don't restate more of it here.
 
-- **Go**, floor `go 1.26.0`, one module, two binaries: `nyyrikkid`
+- **Go**, floor `go 1.27.0`, one module, two binaries: `nyyrikkid`
   (server) and `nyyrikki` (CLI). The apiserver's request parser and the
   MCP SDK are Go (D1, D2).
 - **A standalone service deployed with its own Helm chart**, one pod,

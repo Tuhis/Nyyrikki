@@ -18,7 +18,7 @@ Verify them if something behaves unexpectedly, because they can drift:
   GitHub enforced them. The repo allows every merge method, but
   `CONTRIBUTING.md` says PRs land by **squash**. Merged branches are **not**
   deleted automatically.
-- **CI runs on every PR**: `build` (Go 1.26 and 1.27), `gates`, `image`
+- **CI runs on every PR**: `build` (Go 1.27), `gates`, `image`
   (`ci.yml`), and, when the paths it watches change, `e2e` and
   `ssh-host`. Run `CONTRIBUTING.md` §Running the gates before pushing.
   When the repository goes public, a ruleset will enforce the merge
