@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/Tuhis/Nyyrikki/compare/v0.8.0...v0.8.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **gateway:** wait out sshd's reload in the check after an enrollment ([#103](https://github.com/Tuhis/Nyyrikki/issues/103)) ([81abdd8](https://github.com/Tuhis/Nyyrikki/commit/81abdd839c7e9dfbcd5e99bf039805fd44d18e50))
+
 ## [0.8.0](https://github.com/Tuhis/Nyyrikki/compare/v0.7.1...v0.8.0) (2026-12-30)
 
 
