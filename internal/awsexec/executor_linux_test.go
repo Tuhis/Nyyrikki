@@ -29,6 +29,11 @@ func TestMain(m *testing.M) {
 			unix.Kill(os.Getpid(), unix.SIGKILL)
 			time.Sleep(time.Minute)
 		}
+		if os.Getenv("TEST_NO_CORE") != "" {
+			if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
+				panic(err)
+			}
+		}
 		os.Exit(SandboxMain(os.Args[2:]))
 	}
 	if filepath.Base(os.Args[0]) == "aws" {
@@ -71,6 +76,11 @@ func stub(args []string) int {
 		os.Stdout.Write(bytes.Repeat([]byte("x"), n))
 		code, _ := strconv.Atoi(args[2])
 		return code
+	case "escape": // leaves a child out of the process group, with the output
+		c := exec.Command(os.Args[0], "sleep")
+		c.Stdout = os.Stdout
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		return check(c.Start())
 	case "count":
 		fmt.Println(len(args)-1, len(strings.Join(args[1:], "")))
 	case "die":
@@ -454,6 +464,31 @@ func TestCuts(t *testing.T) {
 		}
 		t.Error("the run's directory is still there")
 	})
+	t.Run("output that doesn't end", func(t *testing.T) {
+		conn := h.raw(t, 3000, "escape")
+		var pid int
+		for {
+			k, b, err := readFrame(conn, kindStdout, kindStderr, kindResult)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if k == kindResult {
+				if string(b) != `{"error":"`+DetailDeadline+`"}` {
+					t.Errorf("result %s", b)
+				}
+				break
+			}
+			if _, after, ok := strings.Cut(string(b), "pid "); ok {
+				fmt.Sscanf(after, "%d", &pid)
+			}
+		}
+		if pid == 0 {
+			t.Fatal("the child didn't start")
+		}
+		if err := unix.Kill(pid, unix.SIGKILL); err != nil {
+			t.Error("the child didn't stay:", err)
+		}
+	})
 	// The harness checks that no directory is left. Other runs work.
 	if _, _, code, err := h.try(t.Context(), "", "exit", "3"); code != 3 || err != nil {
 		t.Errorf("afterwards: %d %v", code, err)
@@ -514,6 +549,14 @@ func (w *slowWriter) Write(b []byte) (int, error) {
 		time.Sleep(3 * outputDelay)
 	}
 	return len(b), nil
+}
+
+// A container may forbid core files; an unprivileged user can't raise that.
+func TestNoCoreFiles(t *testing.T) {
+	h := start(t, func(e *Executor) { e.extraEnv = []string{"TEST_NO_CORE=1"} })
+	if out, _, _, err := h.try(t.Context(), "", "corelimit"); out != "0 0\n" || err != nil {
+		t.Errorf("%q %v", out, err)
+	}
 }
 
 // A child that ends before the CLI starts isn't a finished command.

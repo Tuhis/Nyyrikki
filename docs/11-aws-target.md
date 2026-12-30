@@ -461,9 +461,11 @@ Nothing reaches AWS before AW4.
   listening on TCP ports (ABI 4); no abstract Unix sockets (ABI 6).
   Landlock's TCP rule doesn't cover MPTCP, so the second isn't relied on.
   The core limit is 1 and not 0, because Linux ignores 0 when the node
-  pipes dumps to a program, as `systemd-coredump` does. A node that sends
-  them to a socket instead (possible from Linux 6.16) ignores both: root
-  on the node could then read the session, as it can anyway.
+  pipes dumps to a program, as `systemd-coredump` does. Two cases are left:
+  a node that sends dumps to a socket (possible from Linux 6.16) ignores
+  both, and a container that starts with a hard limit of 0 keeps it, since
+  the executor's user can't raise it. The dump then goes to what the node's
+  root chose, and root can read the session anyway.
 - **D4's environment has `LANG=C.UTF-8` too**, so that the CLI reads its
   arguments as UTF-8.
 - **A cut kills the process group** (D10). A program that left it, with

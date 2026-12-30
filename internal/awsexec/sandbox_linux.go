@@ -66,8 +66,16 @@ func sandbox(args []string, status io.Writer) error {
 	// A core dump would have the session in it. 1 is too small for a file,
 	// and is the only limit that also stops the kernel from piping the dump
 	// to a program on the node: it ignores 0 there (fs/coredump.c in Linux).
-	// Nothing stops a node that sends dumps to a socket (Linux 6.16).
-	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{Cur: 1, Max: 1}); err != nil {
+	// Nothing stops a node that sends dumps to a socket (Linux 6.16). A
+	// container that starts with 0 keeps it: only a privileged user can
+	// raise it.
+	var core unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_CORE, &core); err != nil {
+		return fmt.Errorf("rlimit: %w", err)
+	}
+	core.Max = min(core.Max, 1)
+	core.Cur = core.Max
+	if err := unix.Setrlimit(unix.RLIMIT_CORE, &core); err != nil {
 		return fmt.Errorf("rlimit: %w", err)
 	}
 	// Landlock confines the thread that asks for it, and execve keeps the
