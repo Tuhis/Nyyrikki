@@ -232,7 +232,9 @@ func (b *Bot) getUpdates(ctx context.Context, offset int64) ([]update, error) {
 }
 
 // sendMessage sends HTML text to chatID through the per-chat queue and
-// returns the message ID.
+// returns the message ID. ctx ends the wait for its turn, not a call that
+// has begun: Telegram may have taken the message by then, and without its
+// ID nobody could remove its buttons.
 func (b *Bot) sendMessage(ctx context.Context, chatID int64, text string, kb *inlineKeyboard) (int64, error) {
 	params := map[string]any{
 		"chat_id":              chatID,
@@ -246,7 +248,10 @@ func (b *Bot) sendMessage(ctx context.Context, chatID int64, text string, kb *in
 	}
 	var msg tgMessage
 	err := b.queue.do(ctx, chatID, func() error {
-		return b.call(ctx, "sendMessage", params, &msg, 0)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return b.call(context.WithoutCancel(ctx), "sendMessage", params, &msg, 0)
 	})
 	if err != nil {
 		return 0, err

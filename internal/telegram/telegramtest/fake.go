@@ -122,6 +122,7 @@ type Fake struct {
 	allowed      []string
 	dropPending  []bool
 	wake         chan struct{}
+	hold         chan struct{} // see HoldSent
 }
 
 // New starts a Fake; it is closed when the test ends.
@@ -188,6 +189,25 @@ func (f *Fake) FailNext(method string, status int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fail[method] = append(f.fail[method], status)
+}
+
+// HoldSent keeps back the answer to every sendMessage call: the message is
+// in the chat, but the bot doesn't know yet. release answers them, and
+// stops it.
+func (f *Fake) HoldSent(t testing.TB) (release func()) {
+	t.Helper()
+	hold := make(chan struct{})
+	f.mu.Lock()
+	f.hold = hold
+	f.mu.Unlock()
+	release = sync.OnceFunc(func() {
+		f.mu.Lock()
+		f.hold = nil
+		f.mu.Unlock()
+		close(hold)
+	})
+	t.Cleanup(release)
+	return release
 }
 
 // Calls is the number of requests for method, failed ones included.
@@ -556,7 +576,11 @@ func (f *Fake) sendMessage(w http.ResponseWriter, body map[string]json.RawMessag
 	f.sent = append(f.sent, m)
 	cur := m
 	f.current[[2]int64{chatID, m.MessageID}] = &cur
+	hold := f.hold
 	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	writeJSON(w, http.StatusOK, apiReply{OK: true, Result: map[string]any{
 		"message_id": m.MessageID,
 		"chat":       map[string]any{"id": chatID, "type": "private"},

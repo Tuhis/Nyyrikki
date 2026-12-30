@@ -299,6 +299,11 @@ the elevation half of GW3 and GW6.
   `Decide`. `Grant` lives in `internal/decision/internal/grant` so that
   only the decision tree (and `decisiontest`, for tests) can construct
   one; `TestOnlyDecisionMakesGrants` enforces G7.
+- **D7, a client that leaves while its prompt is sent** (2026-12-30,
+  review of #106): the send is seen through and the message stored, so
+  that the withdrawal can edit it; without its ID the buttons would stay
+  in the chat. A client that leaves while the prompt waits for its turn
+  (docs/05 D11) leaves no message.
 - **D7, settle order**: a waiter that loses the compare-and-set to a
   settle it isn't told about (another process's restart expiry) reads
   the final state from SQLite instead of blocking. Found by

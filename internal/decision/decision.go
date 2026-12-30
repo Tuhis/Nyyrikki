@@ -619,6 +619,9 @@ func (p *Point) ask(ctx context.Context, rec audit.Record, id, kind string, appr
 		return "", codes.Wrap(codes.Unavailable, err, "audit log unavailable")
 	}
 	if err := send(ctx); err != nil {
+		if ctx.Err() != nil && p.settle(id, statePending, stateWithdrawn, nil) {
+			return <-ch, nil // the call ended first (docs/02 D7)
+		}
 		p.settle(id, statePending, stateFailed, nil)
 		if codes.Of(err) == codes.InvalidRequest {
 			return "", err

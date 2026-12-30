@@ -86,3 +86,67 @@ func TestDisconnectWithdraws(t *testing.T) {
 		}
 	}
 }
+
+// TestDisconnectWhileAsking is the same for a client that goes away while
+// its prompt is being sent: the prompt may be in the chat already, so it
+// must not keep its buttons.
+func TestDisconnectWhileAsking(t *testing.T) {
+	for tool, args := range map[string]any{
+		api.ToolRun:     api.RunIn{Target: "prod", Args: []string{"get", "pods"}, Reason: "x"},
+		api.ToolElevate: api.ElevateIn{Targets: []string{"prod"}, Reason: "x"},
+	} {
+		t.Run(tool, func(t *testing.T) {
+			t.Parallel()
+			e := servertest.Start(t)
+			release := e.Telegram.HoldSent(t)
+			drop := leaver(t, e, "2025-11-25", "s1", tool, args)
+			m := e.Telegram.WaitSent(t, 1)[0]
+			drop()
+			time.Sleep(300 * time.Millisecond) // the server notices
+			release()
+			e.Telegram.Wait(t, "a message without buttons", func() bool {
+				cur, _ := e.Telegram.Message(m.ChatID, m.MessageID)
+				return len(cur.ButtonTexts()) == 0
+			})
+			var settled []any
+			for _, r := range e.Audit.Records() {
+				if r["kind"] == codes.KindApprovalSettled {
+					settled = append(settled, r["code"])
+				}
+			}
+			if len(settled) != 1 || settled[0] != string(codes.Withdrawn) {
+				t.Errorf("settled as %v", settled)
+			}
+		})
+	}
+}
+
+// TestDisconnectBeforeAsking: a client that goes away while its prompt
+// waits for its turn in the chat's queue (docs/05 D11) leaves no message.
+func TestDisconnectBeforeAsking(t *testing.T) {
+	e := servertest.Start(t)
+	release := e.Telegram.HoldSent(t)
+	args := api.RunIn{Target: "prod", Args: []string{"get", "pods"}, Reason: "x"}
+	leaver(t, e, "2025-11-25", "s1", api.ToolRun, args)
+	e.Telegram.WaitSent(t, 1)
+	drop := leaver(t, e, "2025-11-25", "s1", api.ToolRun, args)
+	count := func(kind string) (n int, code any) {
+		for _, r := range e.Audit.Records() {
+			if r["kind"] == kind {
+				n, code = n+1, r["code"]
+			}
+		}
+		return n, code
+	}
+	e.Telegram.Wait(t, "the second request", func() bool { n, _ := count(codes.KindApprovalSent); return n == 2 })
+	drop()
+	e.Telegram.Wait(t, "the second to settle", func() bool { n, _ := count(codes.KindApprovalSettled); return n == 1 })
+	if _, code := count(codes.KindApprovalSettled); code != string(codes.Withdrawn) {
+		t.Errorf("settled as %v", code)
+	}
+	release()
+	e.WaitPrompt(t, 1)
+	if n := e.Telegram.Calls("sendMessage"); n != 1 {
+		t.Errorf("%d messages were sent", n)
+	}
+}

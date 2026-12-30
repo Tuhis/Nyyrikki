@@ -131,3 +131,19 @@ func TestSettleLiveEndedRace(t *testing.T) {
 		assertEnded(t, fake, m)
 	}
 }
+
+// A call that has already ended sends nothing, though it is its turn in
+// the chat's queue: a message that is sent is always seen through.
+func TestSendAfterTheCallEnded(t *testing.T) {
+	b, fake := internalBot(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 20 { // the turn and the call's end are both ready
+		if _, err := b.sendMessage(ctx, 1, "x", nil); err == nil {
+			t.Error("no error")
+		}
+	}
+	if n := fake.Calls("sendMessage"); n != 0 {
+		t.Errorf("%d messages were sent", n)
+	}
+}
