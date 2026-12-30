@@ -25,6 +25,8 @@
 # on a pull request (docs/01 D18). What a planted entry can hide there, the
 # same job on main catches, compiling from cold. Never set it for `gates`,
 # for a push to main or for anything that is released.
+# `gates` gets its build cache from main instead, signed
+# (scripts/gates-cache.sh).
 #
 # release.yml doesn't use this action.
 name: Set up Go
