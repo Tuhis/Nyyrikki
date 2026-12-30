@@ -3,6 +3,7 @@ package decision_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -218,6 +219,100 @@ func TestEnrollDeniedExpiredWithdrawn(t *testing.T) {
 			t.Fatalf("withdrawn audit %v", recs)
 		}
 	})
+}
+
+// TestEnrollSettledWhileAsking: the prompts go out one after another, and
+// the first can be answered while a later one is still being sent. That
+// one isn't stored yet, so the first settle can't edit it: it is settled
+// again once it is sent, and nobody else is asked.
+func TestEnrollSettledWhileAsking(t *testing.T) {
+	const bobID = 5150
+	for name, tc := range map[string]struct {
+		action approval.Action
+		kind   approval.OutcomeKind
+		code   codes.Code
+		issued int32
+	}{
+		"denied":   {approval.ActionDeny, approval.Denied, codes.Denied, 0},
+		"approved": {approval.ActionApprove, approval.Approved, "", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := withEnrollTarget(newEnv(t))
+			e.cfg.Humans = append(e.cfg.Humans, config.Human{ID: "bob", Subject: "bob-sub", TelegramUserID: bobID})
+			for i := range e.cfg.Targets {
+				if e.cfg.Targets[i].Name == "db-1" {
+					e.cfg.Targets[i].Humans = append(e.cfg.Targets[i].Humans, "bob")
+				}
+			}
+			var owner, alice string
+			e.asker.whileEnroll = func(p approval.EnrollPrompt) {
+				if p.ApproverID == approverID {
+					owner = p.ID
+				}
+				if p.ApproverID != aliceID {
+					return
+				}
+				alice = p.ID
+				if ok, err := e.p.Resolve(context.Background(), owner, tc.action, approverID); !ok || err != nil {
+					t.Errorf("the tap: %v, %v", ok, err)
+				}
+				if tc.kind == approval.Denied {
+					e.waitSettled(alice, tc.kind)
+				}
+				// The bot has no such prompt yet.
+				e.asker.mu.Lock()
+				delete(e.asker.settled, alice)
+				delete(e.asker.by, alice)
+				e.asker.mu.Unlock()
+			}
+			iss := &issuer{}
+			if err := waitErr(t, e.enrollAsync(context.Background(), iss)); (tc.code == "") != (err == nil) || (err != nil && codes.Of(err) != tc.code) {
+				t.Fatalf("err %v", err)
+			}
+			if n := iss.calls.Load(); n != tc.issued {
+				t.Errorf("issued %d", n)
+			}
+			e.waitSettled(alice, tc.kind)
+			e.asker.mu.Lock()
+			defer e.asker.mu.Unlock()
+			if by := e.asker.by[alice]; by != "owner" {
+				t.Errorf("settled by %q", by)
+			}
+			if n := len(e.asker.enrolls); n != 2 {
+				t.Errorf("%d humans were asked", n)
+			}
+		})
+	}
+}
+
+// TestEnrollCallerLeavesWhileAsking: the host's call ends while the first
+// prompt is being sent. That is a withdrawal, not a failure.
+func TestEnrollCallerLeavesWhileAsking(t *testing.T) {
+	for _, tapped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tapped=%v", tapped), func(t *testing.T) {
+			e := withEnrollTarget(newEnv(t))
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var owner string
+			e.asker.whileEnroll = func(p approval.EnrollPrompt) {
+				owner = p.ID
+				if tapped {
+					if ok, _ := e.p.Resolve(context.Background(), owner, approval.ActionApprove, approverID); !ok {
+						t.Error("approve")
+					}
+				}
+				cancel()
+			}
+			iss := &issuer{}
+			if err := waitErr(t, e.enrollAsync(ctx, iss)); codes.Of(err) != codes.Withdrawn || iss.calls.Load() != 0 {
+				t.Fatalf("err %v, issued %d", err, iss.calls.Load())
+			}
+			e.waitSettled(owner, approval.Withdrawn)
+			if recs := auditRecords(t, e, codes.KindHostEnrollDenied); len(recs) != 1 || recs[0]["code"] != string(codes.Withdrawn) {
+				t.Fatalf("audit %v", recs)
+			}
+		})
+	}
 }
 
 // TestEnrollConcurrentTaps: approve and deny on two copies at once, many

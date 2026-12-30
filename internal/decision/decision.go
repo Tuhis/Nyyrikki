@@ -714,8 +714,7 @@ func (p *Point) settleCore(id, from, to string, inTx func(*sql.Tx) error, afterC
 	code := map[string]codes.Code{stateApproved: "", stateDenied: codes.Denied, stateExpired: codes.Expired,
 		stateWithdrawn: codes.Withdrawn, stateFailed: codes.Unavailable}[to]
 	_ = p.audit.Append(ctx, audit.Record{Kind: codes.KindApprovalSettled, ApprovalID: id, Code: string(code), Detail: to})
-	kind := map[string]approval.OutcomeKind{stateApproved: approval.Approved, stateDenied: approval.Denied,
-		stateExpired: approval.Expired, stateWithdrawn: approval.Withdrawn, stateFailed: approval.Failed}[to]
+	kind := outcomeOf(to)
 	// An approved prompt is edited by whoever acts on the approval: the
 	// run once its grant exists, the elevation once it is live. Until then
 	// the chat must not claim more than happened.
@@ -725,6 +724,22 @@ func (p *Point) settleCore(id, from, to string, inTx func(*sql.Tx) error, afterC
 		}
 	}
 	return true
+}
+
+// outcomeOf is how the chat shows an approval settled as state.
+func outcomeOf(state string) approval.OutcomeKind {
+	switch state {
+	case stateApproved:
+		return approval.Approved
+	case stateDenied:
+		return approval.Denied
+	case stateExpired:
+		return approval.Expired
+	case stateWithdrawn:
+		return approval.Withdrawn
+	default:
+		return approval.Failed
+	}
 }
 
 // settleTx does settle's compare-and-set and returns the approvals it
