@@ -210,7 +210,7 @@ targets:
 | `aws.max_concurrent` | the runner's queue (D15); the chart's memory limit for the executor has to fit it |
 | `account_id` | the check of role ARNs at load, the check of STS's answer (D2), the message (D8) |
 | `regions` | the parser (D5), the child's region (D4) |
-| `human_roles` | the runner's `AssumeRole` (D2), the message (D8). Every human in `humans` must have one, in `account_id`, and an ID of at least 2 characters, as STS asks of a source identity; anything else is a config error |
+| `human_roles` | the runner's `AssumeRole` (D2), the message (D8). Every human in `humans` must have one, in `account_id`; anything else is a config error. *Revised 2026-12-30 (AW4)*: a human's ID must also have at least 2 characters, as STS asks of a source identity |
 | `credentials` | the STS client (D2), read on each use. `access_key_file` is what `aws iam create-access-key --output json` prints |
 
 The chart adds the executor container, the shared in-memory volume, and,
