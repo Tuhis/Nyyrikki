@@ -9,7 +9,7 @@ import (
 )
 
 func TestTypesMatchCodes(t *testing.T) {
-	if typeKubernetes != codes.TypeKubernetes || typeSSH != codes.TypeSSH || typeSOPS != codes.TypeSOPS {
+	if typeKubernetes != codes.TypeKubernetes || typeSSH != codes.TypeSSH || typeSOPS != codes.TypeSOPS || typeAWS != codes.TypeAWS {
 		t.Fatal("config's target types differ from codes'")
 	}
 }

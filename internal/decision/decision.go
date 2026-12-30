@@ -367,11 +367,15 @@ func (p *Point) DecideRun(ctx context.Context, r RunRequest) (*Grant, error) {
 	if err != nil {
 		return nil, p.deny(ctx, rec, err)
 	}
+	awsReq, err := awsRequest(t, h.ID, r.Request)
+	if err != nil {
+		return nil, p.deny(ctx, rec, err)
+	}
 	prompt := approval.RunPrompt{
 		ID: id, ApproverID: h.TelegramUserID, Target: r.Target,
 		RunAs: spec.RunAs,
 		Agent: approval.Agent{ClientName: pr.ClientID, KeyShort: p.audit.AgentHash(pr.AgentKey), SignedInAt: pr.SignedInAt},
-		Type:  t.Type(), SSH: sshHost(t, runAs.User, facts), SOPS: sopsReq,
+		Type:  t.Type(), SSH: sshHost(t, runAs.User, facts), SOPS: sopsReq, AWS: awsReq,
 		Argv: r.Request.DisplayCommand(), Stdin: r.Request.DisplayStdin(),
 		Interactive: r.Request.Interactive(),
 		Reason:      r.Reason, ExpiresAt: expires,
@@ -424,6 +428,10 @@ func RunAs(h *config.Human, t *config.Target) approval.Identity {
 		// Cloud KMS can't act as a human (docs/10 OD3).
 		return approval.Identity{User: config.SOPSRunAs(h.ID)}
 	}
+	if t != nil && t.AWS != nil {
+		// The whole ARN: the digest and the Grant bind to it (docs/11 D8).
+		return approval.Identity{User: t.AWS.HumanRoles[h.ID]}
+	}
 	return approval.Identity{User: h.Kubernetes.User, Groups: h.Kubernetes.Groups}
 }
 
@@ -446,6 +454,29 @@ func sopsRequest(t *config.Target, req target.Request) (*approval.SOPSRequest, e
 		}
 	}
 	return nil, codes.WithDetail(codes.Internal, "sops_prompt_missing", "the request can't be shown to the approver")
+}
+
+// awsPrompter is a request that says what the approver is shown of it
+// besides its command (docs/11 D8); only AWS requests do.
+type awsPrompter interface {
+	Prompt() *approval.AWSRequest
+}
+
+// awsRequest is what the approver is shown of a request on an AWS target:
+// what the request says of itself, and from config the account and the
+// human's role. One that can't be said is refused, and nobody is asked.
+func awsRequest(t *config.Target, human string, req target.Request) (*approval.AWSRequest, error) {
+	if t.AWS == nil {
+		return nil, nil
+	}
+	role := config.AWSRoleName(t.AWS.HumanRoles[human])
+	if ap, ok := req.(awsPrompter); ok && role != "" {
+		if p := ap.Prompt(); p != nil && p.Command != "" && p.Region != "" {
+			p.Account, p.Role, p.Human = t.AWS.AccountID, role, human
+			return p, nil
+		}
+	}
+	return nil, codes.WithDetail(codes.Internal, "aws_prompt_missing", "the request can't be shown to the approver")
 }
 
 // sshHost is what the approver is shown about an SSH target (docs/07

@@ -109,13 +109,9 @@ func image(t *testing.T, d distro) string {
 		if d.systemd {
 			df += "CMD [\"/sbin/init\"]\n"
 		}
-		cmd := exec.Command("docker", "build", "-q", "-t", tag, "-")
-		cmd.Stdin = strings.NewReader(df)
-		out, err := cmd.CombinedOutput()
+		err := buildImage("docker", tag, df)
 		imageMu.Lock()
-		if err != nil {
-			imageErr[tag] = fmt.Errorf("docker build %s: %v\n%s", tag, err, out)
-		}
+		imageErr[tag] = err
 		imageMu.Unlock()
 	})
 	imageMu.Lock()
@@ -125,6 +121,32 @@ func image(t *testing.T, d distro) string {
 		t.Fatal(err)
 	}
 	return tag
+}
+
+// storeLocked is Docker's containerd image store failing a build because
+// another build is writing the same layer: "ref moby/1/… locked for
+// 3.535903ms (since …): unavailable".
+var storeLocked = regexp.MustCompile(`ref \S+ locked for `)
+
+// buildImage builds tag from the Dockerfile df. The tests build several
+// images at once, and some share a base image, so a build can hit
+// storeLocked. It failed 3 of the 11 runs on main from 2026-12-19 to
+// 2026-12-29, each time with every test that needed the image. Only that
+// error is retried: any other failure is the build's own.
+func buildImage(docker, tag, df string) error {
+	const attempts = 5
+	for i := 1; ; i++ {
+		cmd := exec.Command(docker, "build", "-q", "-t", tag, "-")
+		cmd.Stdin = strings.NewReader(df)
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			return nil
+		}
+		if i == attempts || !storeLocked.Match(out) {
+			return fmt.Errorf("docker build %s (attempt %d): %v\n%s", tag, i, err, out)
+		}
+		time.Sleep(time.Duration(i) * time.Second)
+	}
 }
 
 func body(t *testing.T) string {

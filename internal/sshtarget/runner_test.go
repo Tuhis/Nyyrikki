@@ -168,7 +168,7 @@ func TestHostKeyCertificate(t *testing.T) {
 			if mod != nil {
 				mod(c)
 			}
-			if err := c.SignCert(rand.Reader, signer); err != nil {
+			if err := signCert(c, signer); err != nil {
 				t.Fatal(err)
 			}
 			h.hostCert = c
@@ -349,6 +349,7 @@ func TestSSHRunInteractive(t *testing.T) {
 	}()
 	ft.waitFor(t, "READY")
 	ft.resizes <- targetSize(100, 40)
+	waitEvent(t, h.host, "window-change")
 	ft.inW.Write([]byte("hello\n"))
 	ft.waitFor(t, "got:hello")
 	ft.inW.Write([]byte("exit 5\n"))

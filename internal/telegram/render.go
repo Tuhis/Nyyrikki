@@ -213,6 +213,9 @@ func renderRun(p approval.RunPrompt) string {
 	if p.SOPS != nil {
 		return renderSOPSRun(p)
 	}
+	if p.AWS != nil {
+		return renderAWSRun(p)
+	}
 	var sb strings.Builder
 	sb.WriteString("<b>Run request</b> on ")
 	sb.WriteString(code(p.Target))
@@ -328,6 +331,31 @@ func renderSOPSRun(p approval.RunPrompt) string {
 	return sb.String()
 }
 
+// awsElevation is the fixed text of docs/11 §5.3: how wide a window on an
+// AWS target is.
+const awsElevation = "any allowed AWS command, in any service"
+
+// renderAWSRun renders a one-off prompt for an AWS target (docs/11 D8,
+// §5.3): the operation, account, region and role in Nyyrikki's own words,
+// then the command as sent, with secret values already replaced.
+func renderAWSRun(p approval.RunPrompt) string {
+	a := p.AWS
+	var sb strings.Builder
+	sb.WriteString("<b>Run request</b> on " + code(p.Target) + "\n")
+	sb.WriteString("<b>AWS:</b> " + code(a.Command) + "\n")
+	sb.WriteString("<b>Account:</b> " + code(a.Account) + " <b>Region:</b> " + code(a.Region) + "\n")
+	sb.WriteString("<b>Runs as:</b> role " + code(a.Role) + ", for " + code(a.Human) + "\n")
+	renderAgent(&sb, p.Agent)
+	sb.WriteString("\n<b>Request:</b>\n<pre>" + show(p.Argv, false) + "</pre>\n")
+	if p.Stdin != "" {
+		sb.WriteString("<b>stdin:</b>\n<pre>" + show(p.Stdin, true) + "</pre>\n")
+	}
+	sb.WriteString("\n")
+	renderReason(&sb, p.Reason)
+	sb.WriteString("\n<b>Answer by:</b> " + clock(p.ExpiresAt) + " UTC")
+	return sb.String()
+}
+
 // renderElevation renders the elevation prompt of docs/05 D7. Each SSH
 // target gets its own line, saying whether the window is one of root
 // there (docs/07 D12). Every target is listed, and each group the agent
@@ -344,7 +372,7 @@ func renderElevation(p approval.ElevationPrompt) string {
 		sb.WriteString("\n")
 	}
 	sb.WriteString("<b>Duration:</b> " + duration(p.Duration) + "\n")
-	if len(p.SSH)+len(p.SOPS) < len(p.Targets) {
+	if len(p.SSH)+len(p.SOPS)+len(p.AWS) < len(p.Targets) {
 		renderRunAs(&sb, p.RunAs)
 	}
 	// docs/10 D8: a window on a SOPS target is a window on every file
@@ -353,6 +381,10 @@ func renderElevation(p approval.ElevationPrompt) string {
 		sb.WriteString("<b>On</b> " + code(st.Target) + ": <b>" + sopsElevation + "</b> ")
 		codeList(&sb, st.Keys)
 		sb.WriteString("\n")
+	}
+	for _, at := range p.AWS {
+		sb.WriteString("<b>On</b> " + code(at.Target) + ": <b>" + awsElevation + "</b>, as role " +
+			code(at.Role) + " in account " + code(at.Account) + "\n")
 	}
 	for _, h := range p.SSH {
 		sb.WriteString("<b>On</b> " + code(h.Target) + ": " + code(h.Account) + " on " + code(h.Address))

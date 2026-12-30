@@ -45,8 +45,10 @@ claude mcp login nyyrikki --no-browser   # in a pod: paste the redirect URL back
 ```
 
 Codex: add the server to `~/.codex/config.toml` and set
-`tool_timeout_sec = 300`. A call waits for the approver for up to 3
-minutes, and Codex's default timeout may be shorter.
+`tool_timeout_sec = 4500`. A call waits for the approver for up to
+`approval.timeout` (1 hour by default), then runs for up to
+`run.maxTimeout` (10 minutes by default), and Codex's default timeout is
+shorter. When the client gives up, the pending request is withdrawn.
 
 ## An MCP harness through `nyyrikki mcp-headers`
 
