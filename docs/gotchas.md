@@ -412,6 +412,11 @@ the doc.
   (role chaining), whatever the role's own maximum is. A longer
   `DurationSeconds` is refused, not shortened.
   ([docs/11](11-aws-target.md) M16, read)
+- **Leaving an action out of an AWS permissions boundary doesn't always
+  block it.** In the same account, a resource's policy, such as another
+  role's trust policy, can name a session of the bounded role, and then
+  only an explicit deny in the boundary stops it.
+  ([docs/11](11-aws-target.md) §10, read)
 - **The AWS SDK for Go reads some settings from the environment only
   through its `config` package.** An `aws.Config` built by hand ignores
   `AWS_ENDPOINT_URL_STS`, but its default HTTP client still takes a proxy
