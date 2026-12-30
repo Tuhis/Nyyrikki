@@ -178,6 +178,8 @@ func setup(t *testing.T) *env {
 		t.Fatalf("build fakebot: %v\n%s", err, out)
 	}
 	os.Chmod(filepath.Join(botDir, "fakebot"), 0o755)
+	platform := "linux/" + runtime.GOARCH
+	pull(t, platform, distroless)
 	run(t, "docker", "run", "-d", "--name", fakebotName, "--network", networkName, "--ip", botIP,
 		"-v", botDir+":/app:ro", distroless, "/app/fakebot", "-cert", "/app/tls.crt", "-key", "/app/tls.key")
 	e.tg = &fakeBot{api: "https://" + botIP + ":8443", control: "http://" + botIP + ":9000"}
@@ -189,8 +191,7 @@ func setup(t *testing.T) *env {
 	// and the node pulling it itself failed on CI runners whose network's
 	// DNS misbehaved ("lookup registry-1.docker.io on 10.231.0.1:53:
 	// server misbehaving", #50).
-	platform := "linux/" + runtime.GOARCH
-	run(t, "docker", "pull", "-q", "--platform", platform, busyboxImage)
+	pull(t, platform, busyboxImage)
 	bbTar := filepath.Join(e.dir, "busybox.tar")
 	if out, err := exec.Command("docker", "save", "--platform", platform, "-o", bbTar, busyboxImage).CombinedOutput(); err != nil {
 		// Older Docker has no save --platform; the pull above already
@@ -241,6 +242,24 @@ func setup(t *testing.T) *env {
 	e.kubectl(t, "-n", workNS, "wait", "--for=condition=Ready", "pod/box", "--timeout=120s")
 	e.waitCanonical(t)
 	return e
+}
+
+// pull pulls image for the platform, trying a few times: a registry that
+// couldn't be reached for a moment failed a whole run (gcr.io, 2026-12-30).
+func pull(t *testing.T, platform, image string) {
+	t.Helper()
+	const attempts = 4
+	for i := 1; ; i++ {
+		out, err := stack.Run("docker", "pull", "-q", "--platform", platform, image)
+		if err == nil {
+			return
+		}
+		if i == attempts {
+			t.Fatalf("%v\n(attempt %d, the last)", err, i)
+		}
+		t.Logf("docker pull %s (attempt %d): %s", image, i, out)
+		time.Sleep(time.Duration(i) * 10 * time.Second)
+	}
 }
 
 // waitCanonical waits until the canonical URL answers.
