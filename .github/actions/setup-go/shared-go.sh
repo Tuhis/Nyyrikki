@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Sets up Go with modules from the shared volume (action.yml has the why).
 # Without the volume it does nothing, and action.yml runs setup-go.
-#   shared-go.sh 1.26.x [true]   true: use the shared build cache too
+#   shared-go.sh 1.27.x [true]   true: use the shared build cache too
 set -euo pipefail
 want=$1 share_build=${2:-false}
-[[ $want =~ ^1\.[0-9]+\.x$ ]] || { echo "go-version must look like 1.26.x, not '$want'" >&2; exit 2; }
+[[ $want =~ ^1\.[0-9]+\.x$ ]] || { echo "go-version must look like 1.27.x, not '$want'" >&2; exit 2; }
 root=/mnt/ci-cache
 if ! mountpoint -q "$root"; then
   echo "No volume at $root: using setup-go."
