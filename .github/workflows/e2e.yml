@@ -63,6 +63,14 @@ jobs:
         run: |
           go vet -tags quickstart ./dev/quickstart/ ./test/stack/
           go test -tags quickstart -count=1 ./dev/quickstart/ ./test/stack/
+      - name: Start measuring (temporary)
+        run: |
+          m="$RUNNER_TEMP/measure"; mkdir -p "$m/ram"
+          CGO_ENABLED=0 go build -tags e2e -o "$m/probe" ./test/e2e/fsyncprobe
+          docker info --format '{{.ServerVersion}} {{.Driver}}'
+          df -hT "$RUNNER_TEMP"; free -m; uname -a
+          docker run -d --name fsyncprobe -v fsyncprobe:/rbd -v "$m/ram:/ram" -v "$m/probe:/probe:ro" busybox:1.36 /probe /rbd /ram
+          nohup sh -c 'while :; do echo "$(date -u +%T) $(df -m --output=used,avail "$RUNNER_TEMP" | tail -1) load $(cut -d" " -f1-3 /proc/loadavg)"; sleep 5; done' > "$m/df.log" 2>&1 &
       - name: End-to-end test
         env:
           # The test bind-mounts its temp files (Keycloak's certificate, the
@@ -71,5 +79,16 @@ jobs:
           # volume, so they go there.
           TMPDIR: ${{ runner.temp }}
         run: go test -tags e2e -count=1 -timeout 50m -v ./test/e2e/
+      - name: Measurements (temporary)
+        if: always()
+        run: |
+          m="$RUNNER_TEMP/measure"
+          docker exec fsyncprobe df -hT /rbd /ram
+          docker logs fsyncprobe | grep minute
+          docker logs fsyncprobe | grep total | tail -2
+          echo "peak MiB used on the work volume:"; sort -k2 -n "$m/df.log" | tail -1
+          awk 'NR%6==1' "$m/df.log"
+          du -sm /home/runner/_work/* /home/runner/_work/.go* "$RUNNER_TEMP"/* 2>/dev/null || true
+          docker rm -f fsyncprobe
       - if: always()
         uses: ./.github/actions/save-go-modules
