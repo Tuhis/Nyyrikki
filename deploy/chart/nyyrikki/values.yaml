@@ -79,6 +79,21 @@ targets:
   #       keys:
   #         - projects/acme/locations/europe-north1/keyRings/flux/cryptoKeys/prod
   #   clients: []
+  # An AWS account (docs/11): `aws` commands, which Nyyrikki runs itself.
+  # roleARN is the role the human's requests run as. Nyyrikki assumes it
+  # starting from exactly one of baseRoleARN, a role that trusts this
+  # cluster's ServiceAccount tokens, and secretName, a Secret in this
+  # namespace with an IAM user's access key under the key
+  # `credentials.json`.
+  # - name: aws-prod
+  #   description: Production AWS account
+  #   aws:
+  #     accountID: "123456789012"               # in quotes
+  #     regions: [eu-north-1, us-east-1]        # the first is the default
+  #     roleARN: arn:aws:iam::123456789012:role/nyyrikki-owner
+  #     baseRoleARN: arn:aws:iam::123456789012:role/nyyrikki-base
+  #     # secretName: nyyrikki-aws-prod
+  #   clients: []
 
 # Named sets of targets, of any type, for elevate (docs/08 D11): an
 # elevation asked for a group covers the members it has at that moment.
@@ -139,6 +154,27 @@ gcp:
   # configuration's credential_source.file names. Leave empty when every
   # SOPS target uses a service account key.
   workloadIdentityAudience: ""
+
+# Shared by every AWS target (docs/11 §5.4). With one, the pod gets a
+# second container, which runs the AWS CLI. The nodes it can run on need
+# Landlock (docs/11 D13): `cat /sys/kernel/security/lsm` names it.
+aws:
+  # How many commands run at once, at most 32; others wait. Each takes
+  # about 100 MB of the executor's memory.
+  maxConcurrent: 4
+  executor:
+    image:
+      repository: ghcr.io/tuhis/nyyrikki-aws-executor
+      # Defaults to image.tag, then the chart's appVersion. Prefer pinning
+      # `digest`. It must be of the same release as `image`.
+      tag: ""
+      digest: ""
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 1Gi
 
 telegram:
   apiURL: https://api.telegram.org

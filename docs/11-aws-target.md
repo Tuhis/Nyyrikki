@@ -1,9 +1,9 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
 **Status**: approved 2026-12-29 (#92), owner decisions OD1–OD9 taken the
-same day and OD10 on 2026-12-30. AW1–AW4 are implemented (§10). The
-chart doesn't deploy the executor before AW5, so a release can't run an
-`aws` command yet. Open: M15's federation route and M17, which need a real
+same day and OD10 on 2026-12-30. AW1–AW4 are implemented (§10), and of
+AW5 the chart and the release; its Terraform module, setup doc and manual
+check are open, and so is AW6. Open too: M15's federation route and M17, which need a real
 AWS account. Status lives in [`ROADMAP.md`](../ROADMAP.md).
 
 Chunks **AW1–AW6** (`AW` = AWS; unused).
@@ -221,7 +221,9 @@ for federation, a projected ServiceAccount token for the audience
 a pod-wide setting: with an in-cluster Kubernetes target, the executor
 would be given the token that can impersonate the human. The token
 becomes an explicit volume, at the same path, mounted only in Nyyrikki's
-container.
+container. *Revised 2026-12-30 (AW5)*: it is valid for 3600 seconds, not
+the 3607 that Kubernetes uses for its own mount: the API server takes
+those as a sign of an old client and accepts the token for up to a year.
 
 ### 5.5 Setting AWS up
 
@@ -514,5 +516,31 @@ Nothing reaches AWS before AW4.
 - The tests use a fake STS and a fake executor that has its own copy of the
   protocol. The real executor is tested in AW3's tests; the two together
   first run in AW5's.
+
+### AW5, the chart and the release (2026-12-30)
+
+- AW5 comes in two pull requests. This one has the chart, the release and
+  the notes in other docs; the Terraform module, `docs/setup/aws.md` and
+  the manual check follow.
+- **A target in the chart's values** has `accountID`, `regions`, `roleARN`
+  and either `baseRoleARN` or `secretName`. The paths, the socket and the
+  token's audience are the chart's. An account ID without quotes doesn't
+  render: YAML would make a number of it.
+- **G9**: the chart test renders all 63 combinations of the six kinds of
+  target. The e2e has an AWS target of each kind next to the others, and
+  reads the executor's mounts from the node's kernel.
+- **The executor has no probe.** It answers why it can't run a command
+  (AW3), and a failing probe would take the other targets down with it.
+- **Its memory limit** is 1 GiB for four runs at once, whose files count
+  towards it. Raise it together with `aws.maxConcurrent`.
+- **The runner and the real executor** first ran together in
+  `TestRunnerDeployed`, part of `scripts/aws-executor-test.sh`: a run
+  through a fake STS, and a cut.
+- **A run may have 1024 files open.** The first e2e run found an executor
+  that was never ready: the pod's limit was about a billion, and a program
+  the CLI starts closes every possible file first, which took longer than
+  the version check's 60 seconds. The sandbox now lowers the limit, the
+  container test starts the executor with that high one, and a version
+  check that times out is in the log, which it wasn't.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

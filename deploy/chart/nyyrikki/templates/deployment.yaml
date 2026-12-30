@@ -21,7 +21,10 @@ spec:
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
-      automountServiceAccountToken: {{ eq (include "nyyrikki.inCluster" .) "true" }}
+      # Never for the whole pod: the token of an in-cluster target can
+      # impersonate the human, and is a volume of nyyrikkid's container only
+      # (docs/11 §5.4).
+      automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: {{- include "nyyrikki.podSecurityContext" . | nindent 8 }}
       containers:
@@ -58,10 +61,13 @@ spec:
             - {name: state, mountPath: /var/lib/nyyrikki}
             - {name: runtime, mountPath: /run/nyyrikki}
             - {name: tmp, mountPath: /tmp}
+            {{- if eq (include "nyyrikki.inCluster" .) "true" }}
+            - {name: kube-api-access, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+            {{- end }}
             {{- if .Values.trustedCA.configMap }}
             - {name: trusted-ca, mountPath: /etc/nyyrikki/trusted-ca, readOnly: true}
             {{- end }}
-            {{- range .Values.targets }}{{ if not (or .inCluster .ssh .sops) }}
+            {{- range .Values.targets }}{{ if not (or .inCluster .ssh .sops .aws) }}
             - {name: target-{{ .name }}, mountPath: /etc/nyyrikki/targets/{{ .name }}, readOnly: true}
             {{- end }}{{ end }}
             {{- range .Values.targets }}{{ if .sops }}
@@ -79,6 +85,35 @@ spec:
             # Secret applies without a rollout.
             - {name: ssh-ca, mountPath: /etc/nyyrikki/ssh, readOnly: true}
             {{- end }}
+            {{- range .Values.targets }}{{ if .aws }}{{ if .aws.secretName }}
+            # An AWS target's access key (docs/11 OD6), read on each use.
+            - {name: aws-key-{{ .name }}, mountPath: /etc/nyyrikki/aws/{{ .name }}, readOnly: true}
+            {{- end }}{{ end }}{{ end }}
+            {{- if eq (include "nyyrikki.awsFederation" .) "true" }}
+            # The token AWS exchanges for a session of the base role
+            # (docs/11 OD6): for AWS's audience only.
+            - {name: aws-token, mountPath: /var/run/secrets/nyyrikki/aws, readOnly: true}
+            {{- end }}
+            {{- if eq (include "nyyrikki.hasAWS" .) "true" }}
+            - {name: aws-socket, mountPath: /run/nyyrikki-aws, readOnly: true}
+            {{- end }}
+        {{- if eq (include "nyyrikki.hasAWS" .) "true" }}
+        # Runs the AWS CLI (docs/11 D3), and gets nothing but the two
+        # in-memory volumes: no token, no Secret, no config, no environment.
+        # It is another user than nyyrikkid, which it knows by its user ID
+        # (D14). No probe: it says itself why it can't run a command.
+        - name: aws-executor
+          image: {{ include "nyyrikki.awsExecutorImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsUser: 65533
+            runAsGroup: 65533
+            {{- include "nyyrikki.containerSecurityContext" . | nindent 12 }}
+          resources: {{- toYaml .Values.aws.executor.resources | nindent 12 }}
+          volumeMounts:
+            - {name: aws-socket, mountPath: /run/nyyrikki-aws}
+            - {name: aws-runs, mountPath: /run/nyyrikki-aws-runs}
+        {{- end }}
       volumes:
         - name: config
           configMap: {name: {{ include "nyyrikki.name" . }}}
@@ -101,6 +136,44 @@ spec:
           emptyDir: {medium: Memory, sizeLimit: 16Mi}
         - name: tmp
           emptyDir: {medium: Memory, sizeLimit: 16Mi}
+        {{- if eq (include "nyyrikki.inCluster" .) "true" }}
+        # What automountServiceAccountToken would mount. An hour, not the
+        # 3607 seconds Kubernetes uses there: the API server can take those
+        # as "extend to a year", and nyyrikkid reads the file on each use.
+        - name: kube-api-access
+          projected:
+            sources:
+              - serviceAccountToken: {expirationSeconds: 3600, path: token}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+              - downwardAPI:
+                  items: [{path: namespace, fieldRef: {apiVersion: v1, fieldPath: metadata.namespace}}]
+        {{- end }}
+        {{- if eq (include "nyyrikki.hasAWS" .) "true" }}
+        - name: aws-socket
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        # The files of the commands that are running; counts towards the
+        # executor's memory limit.
+        - name: aws-runs
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+        {{- end }}
+        {{- if eq (include "nyyrikki.awsFederation" .) "true" }}
+        - name: aws-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: sts.amazonaws.com
+                  expirationSeconds: 3600
+                  path: token
+        {{- end }}
+        {{- range .Values.targets }}{{ if .aws }}{{ if .aws.secretName }}
+        - name: aws-key-{{ .name }}
+          secret:
+            secretName: {{ .aws.secretName }}
+            defaultMode: 0400
+            items: [{key: credentials.json, path: credentials.json}]
+        {{- end }}{{ end }}{{ end }}
         {{- if .Values.trustedCA.configMap }}
         - name: trusted-ca
           configMap:
@@ -138,7 +211,7 @@ spec:
                   expirationSeconds: 3600
                   path: token
         {{- end }}
-        {{- range .Values.targets }}{{ if not (or .inCluster .ssh .sops) }}
+        {{- range .Values.targets }}{{ if not (or .inCluster .ssh .sops .aws) }}
         - name: target-{{ .name }}
           secret:
             secretName: {{ required (printf "targets[%s].secretName is required" .name) .secretName }}

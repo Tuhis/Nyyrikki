@@ -47,7 +47,10 @@ The chart is also attached to each release as `nyyrikki-<version>.tgz`, and is i
 
 Pin the image by digest: each release lists it in its notes and in the
 `IMAGE` asset. Set `image.digest` to the `sha256:…` part only (the
-second line of `IMAGE`), not the whole reference. If the image is in a private
+second line of `IMAGE`), not the whole reference. With an AWS target, do
+the same for the image that runs the AWS CLI: its digest is in the notes
+and in `IMAGE-AWS-EXECUTOR`, and goes into `aws.executor.image.digest`.
+Both images must be of the same release. If the image is in a private
 registry, or the GHCR package hasn't been made public yet (a new GHCR
 package is private), create a pull Secret and list it in
 `image.pullSecrets`.
@@ -66,7 +69,7 @@ own rights.
 
 Releases after 0.4.0 are signed key-less with
 [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
-by this repository's release workflow (docs/09 D4): the image and the
+by this repository's release workflow (docs/09 D4): the images and the
 OCI chart by digest, and `SHA256SUMS`, which covers the other release
 assets, with its signature in `SHA256SUMS.sigstore.json`. Verify before
 installing. Each command fails unless the signature was made by the
@@ -79,6 +82,10 @@ ISSUER=https://token.actions.githubusercontent.com
 # The image: the digest is the second line of the IMAGE asset, and in the notes.
 cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
   ghcr.io/tuhis/nyyrikki@sha256:<image digest>
+
+# With an AWS target, the image that runs the AWS CLI (IMAGE-AWS-EXECUTOR).
+cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
+  ghcr.io/tuhis/nyyrikki-aws-executor@sha256:<executor image digest>
 
 # The OCI chart: the digest is on the release notes' Chart line.
 cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
@@ -94,7 +101,8 @@ sha256sum -c SHA256SUMS   # add --ignore-missing if you downloaded only some
 On macOS, use `shasum -a 256 -c SHA256SUMS`. Then install exactly what
 you verified: the chart by its digest, which Helm checks
 (`helm install nyyrikki oci://ghcr.io/tuhis/charts/nyyrikki:<version>@sha256:<chart digest> …`),
-and `image.digest` set to the image digest.
+and `image.digest` set to the image digest (and
+`aws.executor.image.digest` to the executor's).
 
 The image also carries BuildKit's SBOM and SLSA provenance for each
 platform. They are inside the signed image index, so the image's

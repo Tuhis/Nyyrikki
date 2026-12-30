@@ -104,6 +104,12 @@ says so:
   keys and nothing else, and no environment variable that moves the
   Cloud KMS endpoint is set on the pod (`SOPS_GCP_KMS_ENDPOINT` and the
   others in docs/10 M16; Nyyrikki refuses to start with any of them).
+- What an AWS target starts from, a base role or an IAM user, may assume
+  that target's human roles and do nothing else. Each human role trusts
+  only it, and only with that human as source identity, and has a
+  permissions boundary that denies assuming other roles and writing to
+  IAM and Organizations (docs/11 §5.5). Nyyrikki doesn't check any of
+  this.
 - Nyyrikki's ServiceAccounts can impersonate only the configured
   humans' identities and have no other rights.
 - The CLI's client in the authorization server requires DPoP-bound
@@ -130,7 +136,7 @@ says so:
 | INV-02 | A request is parsed once into a canonical form. The approver is shown that form, the approval binds to it, and exactly that form is forwarded. | R4, R5 |
 | INV-03 | An elevation lasts at most 30 minutes by the server's clock, covers only its named targets, one agent key (docs/01 D8) and one human, and only requests that carry its handle (docs/01 D24). It is never widened. Long-lived requests under it are cut when it ends. | R2, R4 |
 | INV-04 | An approval counts only if it comes from a configured approver's Telegram account, in their private chat with the bot, before it expires, and only once. No MCP tool or CLI command approves, denies or ends anything. | R5 |
-| INV-05 | Requests run on the target as the human the agent is bound to, taken from the human registry, never from anything in the request. On a SOPS target, where Cloud KMS can't act as a human, they run as the target's own Google service account, and every call names the run and the human in its request reason (Accepted risks; docs/10 OD3). | R4, R14 |
+| INV-05 | Requests run on the target as the human the agent is bound to, taken from the human registry, never from anything in the request. On a SOPS target, where Cloud KMS can't act as a human, they run as the target's own Google service account, and every call names the run and the human in its request reason (Accepted risks; docs/10 OD3). On an AWS target, which has no impersonation either, they run as a role that is that human's alone, with the human as source identity and the run in the session's name, both in CloudTrail (docs/11 D2). | R4, R14, R15 |
 | INV-06 | Only access tokens from the configured issuer, with Nyyrikki as audience, unexpired, for a known human are accepted, and a DPoP-bound or CLI token only with a valid proof (docs/01 D9). Run and elevate also need the session to be live by introspection. No token is passed on to a target. | docs/01 D9, R2 |
 | INV-07 | Any error, timeout or unreachable dependency ends in deny. | every doc |
 | INV-08 | Nyyrikki never puts its own credentials in a response, an error, a log or a Telegram message. (A target's response to a request, approved or under an elevation, that reads them because the human can is an accepted risk below.) | R4 |
@@ -319,6 +325,21 @@ These kinds of issue are always in scope:
   in EC2 user data. AWS marks those parameters as sensitive, but an
   approver has to see what will run. Other parameters AWS marks, and
   fields whose name sounds secret, stay hidden (docs/11 D8).
+- **The AWS session of a run stays valid after the run** (docs/11 OD3,
+  owner decision 2026-12-29): STS makes none shorter than 15 minutes and
+  can't cancel one. Nyyrikki asks for the shortest that covers the run
+  and deletes its copies when the run ends. The session never leaves the
+  pod.
+- **An AWS command can return a credential Nyyrikki doesn't know of**
+  (docs/11 OD4, OD10, owner decisions 2026-12-29 and 2026-12-30). The
+  operations known to return one are refused, but the list can't be
+  complete, and secrets are ordinary data in many AWS services. The
+  human role's boundary keeps what is returned from becoming lasting
+  access to the account.
+- **Whoever controls Nyyrikki's pod can use an AWS target's roles**: with
+  federation for as long as the pod's tokens are trusted, with an access
+  key until the key is deleted (docs/11 OD6). CloudTrail then names
+  whatever human and run they claim.
 - **On a SOPS target, Google sees Nyyrikki, not the human** (docs/10
   OD3, owner decision 2026-11-12). Cloud KMS has no impersonation, so
   every call is made by the target's service account. The human, the
