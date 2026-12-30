@@ -396,6 +396,12 @@ the doc.
 - **`automountServiceAccountToken` is pod-wide**: a second container in
   the pod gets the token too, unless it is an explicit volume mounted in
   one container. ([docs/11](11-aws-target.md) §5.4)
+- **A pod's projected ServiceAccount token with `expirationSeconds: 3607`
+  is valid for up to a year** when it is for the API server. Kubernetes
+  uses that number for its own mount, and the API server extends exactly
+  it, for old clients that don't read the file again. Use another, such as
+  3600. ([docs/11](11-aws-target.md) §5.4, read in Kubernetes 1.35's
+  source; `--service-account-extend-token-expiration` turns it off)
 - **An AWS session made from another role's session lasts at most an hour**
   (role chaining), whatever the role's own maximum is. A longer
   `DurationSeconds` is refused, not shortened.
