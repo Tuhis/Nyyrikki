@@ -63,6 +63,27 @@ jobs:
         run: |
           go vet -tags quickstart ./dev/quickstart/ ./test/stack/
           go test -tags quickstart -count=1 ./dev/quickstart/ ./test/stack/
+      # Keycloak is most of what this job downloads (265 of ~350 MB,
+      # 2026-12-30). dockerd's mirror covers Docker Hub only, so the image is
+      # pulled from the cluster's cache by name (ioio actions-runners/
+      # registry-cache.yaml) and tagged as the one the test runs. Any runner
+      # can push to that cache, so its digest must be quay.io's. When
+      # anything here fails, the test pulls from quay.io itself.
+      - name: Take Keycloak from the cluster's cache
+        if: runner.environment == 'self-hosted'
+        env:
+          CACHE: registry-cache.actions-runners.svc.cluster.local:5000
+        run: |
+          image=$(sed -n 's|^[[:space:]]*KeycloakImage = "\(quay\.io/[^"]*\)"$|\1|p' test/stack/stack.go)
+          cached=$CACHE/${image#quay.io/}
+          digest=$(timeout 30 docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image") || true
+          if [ -n "$digest" ] && timeout 180 docker pull -q "$cached" &&
+            docker image inspect --format '{{join .RepoDigests "\n"}}' "$cached" | grep -qxF "${cached%:*}@$digest"; then
+            docker tag "$cached" "$image"
+            echo "$image comes from the cluster's cache."
+          else
+            echo "::warning::Keycloak not taken from the cluster's cache: the test pulls it from quay.io"
+          fi
       - name: End-to-end test
         env:
           # The test bind-mounts its temp files (Keycloak's certificate, the
