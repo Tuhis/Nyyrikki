@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Sets up Go with modules from the shared volume (action.yml has the why).
 # Without the volume it does nothing, and action.yml runs setup-go.
-#   shared-go.sh 1.26.x
+#   shared-go.sh 1.26.x [true]   true: use the shared build cache too
 set -euo pipefail
-want=$1
+want=$1 share_build=${2:-false}
 [[ $want =~ ^1\.[0-9]+\.x$ ]] || { echo "go-version must look like 1.26.x, not '$want'" >&2; exit 2; }
 root=/mnt/ci-cache
 if ! mountpoint -q "$root"; then
@@ -42,5 +42,18 @@ echo "$goroot/bin" >> "$GITHUB_PATH"
   echo "GOTOOLCHAIN=local"
 } >> "$GITHUB_ENV"
 echo "used=true" >> "$GITHUB_OUTPUT"
+
+# Only with room to spare: a build that fills the volume fails with "disk
+# quota exceeded". save-go-modules trims it.
+if [ "$share_build" = true ]; then
+  free=$(df --output=avail -BG "$root" | tail -n 1 | tr -dc 0-9)
+  if [ "${free:-0}" -ge 10 ]; then
+    mkdir -p "$root/go-build"
+    echo "GOCACHE=$root/go-build" >> "$GITHUB_ENV"
+    echo "Build cache: $root/go-build, shared with other pull requests."
+  else
+    echo "::warning::${free:-0} GiB free on the shared volume: compiling with this job's own build cache"
+  fi
+fi
 echo "$version, modules from $root/goproxy (${CI_CACHE_NODE:-this node})"
 df -h "$root"
