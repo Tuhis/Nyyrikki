@@ -30,7 +30,8 @@ version=$(latest "")
 [ -n "$version" ] || version=$(latest "&include=all")
 [[ $version =~ ^go1\.[0-9]+\.[0-9]+$ ]] || { echo "no Go release found for $want" >&2; exit 1; }
 
-# The runner image's Go fetches that toolchain as a module and checks it
+# If the runner image's Go is that version, this is that Go and nothing is
+# fetched. Otherwise it fetches the toolchain as a module and checks it
 # against the checksum database. Its bin directory goes first on PATH, so
 # gofmt is the same version, and GOTOOLCHAIN=local as setup-go sets it.
 goroot=$(GOTOOLCHAIN=$version go env GOROOT)

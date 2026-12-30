@@ -4,7 +4,7 @@
 # The build stage runs on the build host's platform and cross-compiles
 # (CGO is off and SQLite is pure Go), so a multi-platform build needs no
 # emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm@sha256:632dff7351799a5a9954a48dc06670ade72ee44e8c351cdc0e5a57af2fea21af AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 # go-licenses, for the licence notices (docs/09 D3). Keep the version equal
 # to GO_LICENSES_VERSION in .github/workflows/ci.yml; the CI image job
