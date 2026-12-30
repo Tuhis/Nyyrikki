@@ -2,6 +2,7 @@ package sshtarget
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
@@ -9,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -184,6 +187,7 @@ func newProbeEnv(t *testing.T, sources []string, humans []string, mod func(*prob
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.probeRetry = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
 	e.runner = r
 	return e
 }
@@ -275,9 +279,12 @@ func TestEnrollProbeHostRefused(t *testing.T) {
 		// The host presents e.issued; the probe is told another was issued.
 		_, err := e.runner.Probe(t.Context(), "db-1", other, []string{"owner"}, (&probeAudit{}).before)
 		wantCode(t, err, codes.Unavailable, DetailHostCertMismatch)
-		_, _, _, attempts := e.host.stats()
+		conns, _, _, attempts := e.host.stats()
 		if attempts["ny-owner"] != 0 {
 			t.Fatal("authenticated to a host that failed the check")
+		}
+		if conns != len(e.runner.probeRetry)+1 {
+			t.Fatalf("%d connections", conns)
 		}
 	})
 	t.Run("plain key", func(t *testing.T) {
@@ -324,6 +331,163 @@ func TestEnrollProbeHostRefused(t *testing.T) {
 		got, err := e.runner.Probe(t.Context(), "db-1", e.issued, []string{"owner"}, (&probeAudit{}).before)
 		if err != nil || got[0].Status != ProbeOK {
 			t.Fatalf("results %+v %v", got, err)
+		}
+	})
+}
+
+// TestEnrollProbeDuringReload: the setup asks for the check right after
+// it reloads sshd, so the probe may find the socket closed, or the sshd
+// from before the reload, which doesn't have the new certificate. It
+// tries again until the host presents the certificate, with one audited
+// credential and one login, and shows no credential to the sshd it
+// doesn't accept.
+func TestEnrollProbeDuringReload(t *testing.T) {
+	// The host as before the reload: another listener, with the same key.
+	before := func(t *testing.T, e *probeEnv, present ssh.Signer) *probeHost {
+		t.Helper()
+		old := newProbeHost(t, e.host.userCA, "db-1", "owner")
+		old.present = present
+		old.start()
+		return old
+	}
+	dialTo := func(addr string) func(*testing.T, *probeEnv) (string, *probeHost) {
+		return func(*testing.T, *probeEnv) (string, *probeHost) { return addr, nil }
+	}
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close()
+	resets, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resets.Close()
+	go func() {
+		for {
+			c, err := resets.Accept()
+			if err != nil {
+				return
+			}
+			c.(*net.TCPConn).SetLinger(0)
+			c.Close()
+		}
+	}()
+	for name, reloading := range map[string]func(*testing.T, *probeEnv) (string, *probeHost){
+		"the socket is closed":            dialTo(closed.Addr().String()),
+		"the socket closes on connection": dialTo(resets.Addr().String()),
+		"the old sshd, never enrolled": func(t *testing.T, e *probeEnv) (string, *probeHost) {
+			old := before(t, e, e.host.hostKey)
+			return old.ln.Addr().String(), old
+		},
+		"the old sshd, with the earlier certificate": func(t *testing.T, e *probeEnv) (string, *probeHost) {
+			c, err := e.set.SignHostCert(sshca.HostCert{Key: e.host.hostKey.PublicKey(), Target: "db-1", Host: "db-1.example.com",
+				Validity: time.Hour, Now: time.Now()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := ssh.NewCertSigner(c, e.host.hostKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := before(t, e, s)
+			return old.ln.Addr().String(), old
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newProbeEnv(t, []string{"127.0.0.1/32"}, []string{"owner", "alice"}, nil)
+			addr, old := reloading(t, e)
+			dials := 0
+			dial := e.runner.dial
+			e.runner.dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+				if dials++; dials <= 3 {
+					a = addr
+				}
+				return dial(ctx, network, a)
+			}
+			a := &probeAudit{}
+			got, err := e.runner.Probe(t.Context(), "db-1", e.issued, []string{"owner", "alice"}, a.before)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[0].Status != ProbeOK || got[1].Status != ProbeOK || len(a.serials) != 2 || dials != 5 {
+				t.Fatalf("results %+v, audited %v, %d dials", got, a.serials, dials)
+			}
+			if old != nil {
+				if conns, _, _, attempts := old.stats(); conns != 3 || len(attempts) != 0 {
+					t.Fatalf("the sshd from before the reload: %d connections, logins tried %v", conns, attempts)
+				}
+			}
+		})
+	}
+}
+
+// TestEnrollProbeGivesUp: the probe's new tries are for a reload only
+// and bounded, so a host that is really unreachable is still reported
+// as such (fail closed): a host that never answers rightly gets every
+// try, and one that times out, or fails once it has presented the
+// certificate, gets no second one.
+func TestEnrollProbeGivesUp(t *testing.T) {
+	refused := &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	probe := func(t *testing.T, e *probeEnv, ctx context.Context, humans ...string) error {
+		t.Helper()
+		_, err := e.runner.Probe(ctx, "db-1", e.issued, humans, (&probeAudit{}).before)
+		return err
+	}
+	t.Run("always refused", func(t *testing.T) {
+		e := newProbeEnv(t, nil, []string{"owner"}, nil)
+		synctest.Test(t, func(t *testing.T) {
+			e.runner.probeRetry = probeRetryDelays
+			dials := 0
+			e.runner.dial = func(context.Context, string, string) (net.Conn, error) { dials++; return nil, refused }
+			start := time.Now()
+			wantCode(t, probe(t, e, t.Context(), "owner", "alice"), codes.Unavailable, DetailHostUnreachable)
+			if took := time.Since(start); dials != len(probeRetryDelays)+1 || took < 3*time.Second || took > 10*time.Second {
+				t.Fatalf("%d dials in %v", dials, took)
+			}
+		})
+	})
+	t.Run("timed out", func(t *testing.T) {
+		e := newProbeEnv(t, nil, []string{"owner"}, nil)
+		synctest.Test(t, func(t *testing.T) {
+			e.runner.probeRetry = probeRetryDelays
+			dials := 0
+			e.runner.dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
+				dials++
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			wantCode(t, probe(t, e, t.Context(), "owner"), codes.Unavailable, DetailHostUnreachable)
+			if dials != 1 {
+				t.Fatalf("%d dials", dials)
+			}
+		})
+	})
+	t.Run("the caller goes away", func(t *testing.T) {
+		e := newProbeEnv(t, nil, []string{"owner"}, nil)
+		synctest.Test(t, func(t *testing.T) {
+			e.runner.probeRetry = probeRetryDelays
+			ctx, cancel := context.WithCancel(t.Context())
+			dials := 0
+			e.runner.dial = func(context.Context, string, string) (net.Conn, error) { dials++; cancel(); return nil, refused }
+			wantCode(t, probe(t, e, ctx, "owner"), codes.Unavailable, DetailHostUnreachable)
+			if dials != 1 {
+				t.Fatalf("%d dials", dials)
+			}
+		})
+	})
+	t.Run("refused after the certificate was seen", func(t *testing.T) {
+		e := newProbeEnv(t, []string{"127.0.0.1/32"}, []string{"owner", "alice"}, nil)
+		dial, dials := e.runner.dial, 0
+		e.runner.dial = func(ctx context.Context, network, a string) (net.Conn, error) {
+			if dials++; dials > 1 {
+				return nil, refused
+			}
+			return dial(ctx, network, a)
+		}
+		wantCode(t, probe(t, e, t.Context(), "owner", "alice"), codes.Unavailable, DetailHostUnreachable)
+		if dials != 2 {
+			t.Fatalf("%d dials", dials)
 		}
 	})
 }
