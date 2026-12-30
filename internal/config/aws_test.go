@@ -113,3 +113,19 @@ func TestAWSRoleName(t *testing.T) {
 		}
 	}
 }
+
+// STS takes a source identity of at least two characters.
+func TestAWSShortHumanID(t *testing.T) {
+	c, err := Parse([]byte(withAWSTarget(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _ := c.TargetByName("aws-prod")
+	a := *target.AWS
+	for id, ok := range map[string]bool{"o": false, "ow": true} {
+		a.HumanRoles = map[string]string{id: "arn:aws:iam::012345678901:role/x"}
+		if errs := validateAWSTarget(&a, []string{id}); (len(errs) == 0) != ok {
+			t.Errorf("%q: %v", id, errs)
+		}
+	}
+}

@@ -41,7 +41,7 @@ const (
 // Runner runs a non-interactive request of any target type
 // (runner.Runners).
 type Runner interface {
-	Run(g *decision.Grant, c target.Request, timeout time.Duration) (*target.Result, error)
+	Run(ctx context.Context, g *decision.Grant, c target.Request, timeout time.Duration) (*target.Result, error)
 }
 
 // Deps wires the server.
@@ -71,7 +71,7 @@ func New(d Deps) *Server {
 		// (docs/01 D4).
 		Capabilities: &mcp.ServerCapabilities{},
 		Instructions: "Nyyrikki runs privileged requests on target systems after a human approves them on Telegram: " +
-			"kubectl requests on Kubernetes targets, shell commands on SSH hosts, SOPS operations on files encrypted with Google Cloud KMS. " +
+			"kubectl requests on Kubernetes targets, shell commands on SSH hosts, SOPS operations on files encrypted with Google Cloud KMS, AWS CLI commands on AWS accounts. " +
 			"Use it only for what you can't do with your own access: every request costs a human's attention. " +
 			"Before calling run, check whether you can make the request without Nyyrikki. " +
 			"For example, agents usually have read-only Kubernetes access, so run kubectl get, describe and logs yourself, " +
@@ -79,7 +79,7 @@ func New(d Deps) *Server {
 			"Call list_targets first; its 'type' says how run reads 'args'. run waits for approval. " +
 			"elevate asks for a window of up to 30 minutes; pass its handle as 'elevation' to run without asking again.",
 	})
-	s.mcp.AddReceivingMiddleware(onlyTools)
+	s.mcp.AddReceivingMiddleware(onlyTools, endsWithRequest)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name:        api.ToolListTargets,
 		Description: "List the target systems this agent may ask for. Needs no approval.",
@@ -94,7 +94,12 @@ func New(d Deps) *Server {
 			"put anything the approver must read, such as a script, in the command itself, for example as a heredoc. " +
 			"On a sops target, 'args' are a sops command line without 'sops': decrypt [--extract PATH] [--output-type T], set PATH VALUE, unset PATH, " +
 			"or encrypt --gcp-kms KEY [--encrypted-regex R]; each needs --input-type (yaml, json or dotenv) and --filename-override with the file's path in your repository, " +
-			"which the approver is shown as your claim. 'stdin' is the file itself; the result comes back on stdout and nothing is written anywhere.",
+			"which the approver is shown as your claim. 'stdin' is the file itself; the result comes back on stdout and nothing is written anywhere. " +
+			"On an aws target, 'args' are an AWS CLI command line without 'aws': SERVICE OPERATION, or SERVICE wait WAITER, then flags by their full names, each once; " +
+			"write a value that starts with '-' as --flag=-value. Only API operations and waiters are offered: not 'aws s3' (use s3api) or 'aws configure', and not operations whose result is a credential. " +
+			"Of the global flags, only --region (one of the target's), --output, --query, --no-paginate, --no-cli-pager and --cli-binary-format. " +
+			"No file can be named: send the content as 'stdin' and write file:///dev/stdin as the flag's value, or /dev/stdin where the flag takes a path; " +
+			"an output file is /dev/stdout. Commands sent at the same time run in no particular order, so wait for a result that the next command needs.",
 	}, s.run)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: api.ToolElevate,
@@ -122,6 +127,28 @@ func onlyTools(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
+// httpContext is the key of the HTTP request's own context.
+type httpContext struct{}
+
+// endsWithRequest ends a call's context when the HTTP request that carries
+// it ends, so that a client that went away withdraws the approval it waits
+// for (docs/02 D7). The SDK passes on the request's values but not its end:
+// its PropagateRequestCancellation only does that for protocol versions
+// from 2026-07-28 on. Without sessions, a call is always one POST, whose
+// response nobody else can fetch.
+func endsWithRequest(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		r, ok := ctx.Value(httpContext{}).(context.Context)
+		if !ok {
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "the call has no HTTP request"}
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer context.AfterFunc(r, cancel)()
+		return next(ctx, method, req)
+	}
+}
+
 // Handler returns the Streamable HTTP handler, stateless (docs/01 D5).
 // It must sit behind the authentication middleware, which puts the
 // principal in the request context.
@@ -135,7 +162,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		h.ServeHTTP(w, r)
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), httpContext{}, r.Context())))
 	})
 }
 
@@ -306,7 +333,7 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, in api.RunIn
 		out.TicketExpiresAt = exp.UTC().Format(time.RFC3339Nano)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "approved; attach to the stream with the nyyrikki CLI"}}}, out, nil
 	}
-	res, err := s.d.Runner.Run(g, c, timeout)
+	res, err := s.d.Runner.Run(ctx, g, c, timeout)
 	if err != nil && res == nil {
 		r, b := errOut(err)
 		return r, api.RunOut{Error: b}, nil

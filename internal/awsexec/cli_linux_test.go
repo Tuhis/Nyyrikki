@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tuhis/Nyyrikki/internal/awstarget"
 	"github.com/Tuhis/Nyyrikki/internal/awstarget/table"
 )
 
@@ -25,6 +24,10 @@ import (
 // scripts/aws-executor-test.sh runs them in the image, and sets this to the
 // CLI's directory.
 const cliEnv = "NYYRIKKI_TEST_AWS_CLI"
+
+// ParseAWS is awstarget's parser, set by parser_linux_test.go: this package
+// can't import one that imports it. It returns the argv.
+var ParseAWS func(argv []string, stdin []byte) ([]string, error)
 
 func realCLI(t *testing.T) string {
 	t.Helper()
@@ -153,11 +156,11 @@ func TestCLIAgrees(t *testing.T) {
 			t.Parallel()
 			f := newFakeAWS(t)
 			h := startCLI(t, f)
-			r, err := awstarget.Parse(argv, []byte(c.stdin), false, []string{"eu-north-1", "us-east-1"})
+			r, err := ParseAWS(argv, []byte(c.stdin))
 			if err != nil {
 				t.Fatalf("refused: %v", err)
 			}
-			out, errOut, code, err := h.try(t.Context(), c.stdin, r.Argv()...)
+			out, errOut, code, err := h.try(t.Context(), c.stdin, r...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -231,7 +234,7 @@ func TestCLIReadsNoFile(t *testing.T) {
 			t.Parallel()
 			f := newFakeAWS(t)
 			h := startCLI(t, f)
-			_, refused := awstarget.Parse(c.argv, []byte(c.stdin), false, []string{"eu-north-1"})
+			_, refused := ParseAWS(c.argv, []byte(c.stdin))
 			out, errOut := unconfined(t, h.CLI, f, c.argv, c.stdin)
 			if _, raw := f.take(); strings.Contains(raw+out+errOut, secret) {
 				leaks.Add(1)

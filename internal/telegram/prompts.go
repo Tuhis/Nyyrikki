@@ -60,7 +60,8 @@ func (b *Bot) ask(ctx context.Context, id string, approverID int64, kind, body s
 		return codes.Wrap(codes.Unavailable, err, "the approval channel is unavailable")
 	}
 	row := promptRow{id: id, kind: kind, approverID: approverID, chatID: approverID, messageID: msgID, body: body, state: stateOpen}
-	if err := b.insertPrompt(ctx, row, []keyedAction{{approve, approval.ActionApprove}, {deny, approval.ActionDeny}}); err != nil {
+	// Stored even if ctx has ended: Settle edits only what is stored.
+	if err := b.insertPrompt(context.WithoutCancel(ctx), row, []keyedAction{{approve, approval.ActionApprove}, {deny, approval.ActionDeny}}); err != nil {
 		// The prompt is visible but its buttons are unknown, so a tap would
 		// be rejected anyway. Retire it so the chat doesn't show a live
 		// question, and deny.

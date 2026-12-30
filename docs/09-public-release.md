@@ -183,7 +183,8 @@ Applied after the visibility flip:
 - Private vulnerability reporting on.
 - A `main` ruleset as `gawk`'s: no deletion, no force push, linear
   history, PRs with squash only, threads resolved, required checks
-  `build (1.27.x)`, `gates`, `image`.
+  `build (1.27.x)`, `gates`, `image`, and since 2026-12-30
+  `aws-executor`.
 - Squash merge only; delete branches on merge.
 - Description: "Lets AI agents run privileged requests, each approved
   by a human on Telegram". Topics: `mcp`, `ai-agents`, `kubernetes`,

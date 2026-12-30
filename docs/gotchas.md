@@ -396,3 +396,17 @@ the doc.
 - **`automountServiceAccountToken` is pod-wide**: a second container in
   the pod gets the token too, unless it is an explicit volume mounted in
   one container. ([docs/11](11-aws-target.md) §5.4)
+- **An AWS session made from another role's session lasts at most an hour**
+  (role chaining), whatever the role's own maximum is. A longer
+  `DurationSeconds` is refused, not shortened.
+  ([docs/11](11-aws-target.md) M16, read)
+- **The AWS SDK for Go reads some settings from the environment only
+  through its `config` package.** An `aws.Config` built by hand ignores
+  `AWS_ENDPOINT_URL_STS`, but its default HTTP client still takes a proxy
+  from the environment. ([docs/11](11-aws-target.md) §10)
+- **The go-sdk doesn't end a tool call's context when the client
+  disconnects**, not even in stateless mode. `PropagateRequestCancellation`
+  does it only for protocol versions from 2026-07-28 on, and a test that
+  cancels a call with the SDK's own client doesn't disconnect: it sends a
+  notification. ([docs/02](02-gateway-core.md) M2, measured 2026-12-30 with
+  v1.8.0)

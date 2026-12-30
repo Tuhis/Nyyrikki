@@ -1,11 +1,10 @@
 # R15 — AWS target: `aws` commands, run by Nyyrikki (docs/11)
 
 **Status**: approved 2026-12-29 (#92), owner decisions OD1–OD9 taken the
-same day. AW1–AW3 are implemented (§10); nothing runs an `aws`
-command yet: Nyyrikki doesn't call the executor before AW4.
-Open: the measurements that need a real AWS account (M15–M17, M20). Status
-lives in
-[`ROADMAP.md`](../ROADMAP.md).
+same day and OD10 on 2026-12-30. AW1–AW4 are implemented (§10). The
+chart doesn't deploy the executor before AW5, so a release can't run an
+`aws` command yet. Open: M15's federation route and M17, which need a real
+AWS account. Status lives in [`ROADMAP.md`](../ROADMAP.md).
 
 Chunks **AW1–AW6** (`AW` = AWS; unused).
 
@@ -78,12 +77,12 @@ documentation, read the same day.
 | M12 | A bad `--region` can't change the host | `--region evil.com/x` | Refused by the CLI. D5 checks it anyway |
 | M13 | The models mark secret parameters | walked every operation's input for `sensitive` | 1,681 of 20,835 operations have one, among them `ssm put-parameter --value`, `secretsmanager` secrets, RDS master passwords and Lambda environments. **Not all**: ElastiCache's `AuthToken` and CloudFormation's `Parameters` aren't marked. In 1,000 top-level parameters the mark is only on something below them. Matching names on `password`, `secret`, `token` or `credential` instead finds 215 more unmarked top-level names, and most aren't secrets: `NextToken`, `ClientToken`, `SecretId`, `SecretArn`. D8 |
 | M14 | Known operations return credentials | searched every operation's output for credential field names | 57 found, `sts assume-role` and `iam create-access-key` among them. The search is by name, so it isn't complete. D7. *Added 2026-12-29 (AW1)*: comparing the names exactly missed operations such as `mwaa create-cli-token`, `sts get-web-identity-token` and `ec2 create-key-pair`. The generator's search is wider for that reason. *Revised 2026-12-29 (review of #93)*: that one still knew too few names and missed `gamelift get-instance-access`, `emr get-cluster-session-credentials`, the `mediapackage` ingest passwords and `ivs create-stream-key`. It now takes any name with a word such as `password`, `secret`, `token` or `activationCode` in it, the `value` or `key` of a structure with such a name, and links that let in whoever opens them, and finds 789 operations. Most hold no credential to refuse (D7). Some that do can't be found by name (`appsync create-api-key` returns the key as `id`), so the models' descriptions were read once for the rest; 28 refused operations are on the list only because of that |
-| M15 | Web identity → base role → human role works with a source identity, and CloudTrail shows it | AWS documentation: `AssumeRole` takes `SourceIdentity`, which can't be changed later in the session and is in CloudTrail; `AssumeRoleWithWebIdentity` has no such parameter and takes it only from the token. IAM fetches the issuer's keys from its public URL | Read, **not yet run** against a real account. `dev/aws-identity-check.sh` checks the access-key route (OD6); federation needs a cluster's token and is checked by hand. D2 |
-| M16 | A session lasts at least 15 minutes | AWS documentation, `DurationSeconds`: 900 seconds minimum | Read. OD3 |
+| M15 | Web identity → base role → human role works with a source identity, and CloudTrail shows it | AWS documentation: `AssumeRole` takes `SourceIdentity`, which can't be changed later in the session and is in CloudTrail; `AssumeRoleWithWebIdentity` has no such parameter and takes it only from the token. IAM fetches the issuer's keys from its public URL | **Confirmed for the access-key route (OD6)** on a real account, 2026-12-30, by the owner with `dev/aws-identity-check.sh`: a session of 15 minutes with the source identity; refused without one and with another; a call made with it runs as the role; CloudTrail shows the role, the human and the run. Federation is still only read: it needs a cluster's token and is checked by hand (AW5). D2 |
+| M16 | A session lasts at least 15 minutes, and at most an hour when it is made from another role's | AWS documentation, `DurationSeconds`: 900 seconds minimum; role chaining: one hour maximum | Read; a session of 900 seconds was made in M15's check. OD3. *Added 2026-12-30 (AW4)*: the maximum |
 | M17 | Ending a session early with a time condition breaks CloudFormation | AWS documentation: without a service role, CloudFormation uses "a temporary session that it generates from your user credentials" for the stack's operations. That the condition carries over to that session is **an inference, not measured** | Open. OD3 |
 | M18 | Landlock isolates runs of the same user, and the CLI works under it | a launcher that allows the CLI's files read-only and the run's own directory, then executes the program; tried on the host (kernel 6.18, Landlock ABI 7) and in M1's container with Docker's default seccomp profile | Confirmed in both. Without it, a process read another's environment and files; with it, both reads and signals are refused. On the host the CLI worked with `/dev/stdin` and `/dev/stdout`, and M5's `file:///proc/self/environ` **failed**. In the container, `aws --version` ran, and a request to a real hostname failed until `/etc/resolv.conf` was readable and worked with it (added in review of #92). With only ABI 1's restrictions (Linux 5.13), emulated on the same kernel, the reads are still refused and the CLI still works, but a run can signal another. Signals need ABI 6 (Linux 6.12). ABI 7 doesn't restrict connecting to a Unix socket by path; ABI 9 does (kernel documentation). D13, D14 |
 | M19 | The CLI's command list (M3) says what its parser really accepts | built the argument parser of every command from the CLI's source at the same tag, in Python, and compared option names, value counts and positionals with the generated table (added 2026-12-29, AW1) | **Not quite.** The list is wrong in three ways: `outfile`, a required positional, is listed as an optional flag (66 commands); EC2's `--x`/`--no-x` pairs made from `{"Value": …}` parameters are listed as taking exactly one value; `ec2 run-instances --secondary-private-ip-addresses` takes any number. With those corrected, all 20,978 commands in the table that aren't refused agree with the parser. The same check found six operations whose name the CLI has given to code of its own: `ssm start-session` and `ecs execute-command` (they start another program), `emr add-instance-groups`, `emr describe-cluster`, `logs start-live-tail`, `sso logout`. D5 |
-| M20 | `codebuild batch-get-projects` and `eks describe-cluster`, `delete-cluster` and `deregister-cluster` don't show the credential their models have a field for | read, not run (added 2026-12-29, review of #93). CodeBuild: another project [measured it](https://github.com/go-to-k/cdkd/pull/8523) in `us-east-1` on 2026-12-17 with a webhook made by hand: only `CreateWebhook` returned the secret. EKS: [AWS's guide](https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting-connector.html) says the activation code is what `RegisterCluster` returned, and its `describe-cluster` output has the activation's ID and expiry but no code. The CLI's own example of `deregister-cluster` has none either | Accepted for the table, **to be confirmed on a real account before AW4**: EKS's example is a `FAILED` cluster, and a `PENDING` one, whose code still works, isn't shown. `codebuild update-project` isn't covered by either, so it is refused. D7 |
+| M20 | `codebuild batch-get-projects` and `eks describe-cluster`, `delete-cluster` and `deregister-cluster` don't show the credential their models have a field for | read, not run (added 2026-12-29, review of #93). CodeBuild: another project [measured it](https://github.com/go-to-k/cdkd/pull/8523) in `us-east-1` on 2026-12-17 with a webhook made by hand: only `CreateWebhook` returned the secret. EKS: [AWS's guide](https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting-connector.html) says the activation code is what `RegisterCluster` returned, and its `describe-cluster` output has the activation's ID and expiry but no code. The CLI's own example of `deregister-cluster` has none either | Accepted for the table. *Revised 2026-12-30 (OD10)*: allowed without confirming it on a real account. What isn't known: EKS's example is a `FAILED` cluster, and a `PENDING` one, whose code still works, isn't shown. `codebuild update-project` isn't covered by either, so it is refused. D7 |
 | M21 | A streaming parameter opens the path it reads from stdin | `s3api put-object --body file:///dev/stdin` against a local server, with a marker file's path on stdin (added 2026-12-29, AW2) | Confirmed with 2.44.9: the CLI reads stdin, takes the text for a path and sends that file's content. D6 |
 
 ## 3. Owner decisions
@@ -99,13 +98,14 @@ documentation, read the same day.
 | OD7 | Runs that happen at the same time share the executor's container and user. Isolate each with Landlock, or never run different targets or humans at once? | **Landlock** (owner, 2026-12-29; D13). The alternative lets one long `wait` on one account block every other. |
 | OD8 | What form does the AWS-side setup ship in: Terraform, CloudFormation or a script? | **Terraform** (owner, 2026-12-29). The roles and their boundary are part of the security design, so a change to them should be shown before it is applied, and drift should be visible. |
 | OD9 | AWS marks some parameters as sensitive that hold the code or commands to run, such as `ssm send-command --parameters` and `stepfunctions --definition`. Hide them like the others, or show them? | **Show them** (owner, 2026-12-29, review of #94). An approver who sees only a size and a hash approves blind. A reviewed list names these parameters, and anything else that is marked stays hidden, among it the arguments and input of what runs. Accepted: a password written inside such a script reaches Telegram and the audit log, as it does in an SSH command. |
+| OD10 | M20's four commands (`codebuild batch-get-projects`, `eks describe-cluster`, `delete-cluster` and `deregister-cluster`) aren't confirmed on a real account not to show a credential. Test them, refuse them, or allow them as they are? | **Allow them without the test** (owner, 2026-12-30). What was read (M20) points the same way for all four, and `describe-cluster` is a common command. If one does show the credential, it goes to the agent after an approval or under an elevation, as with any command D7's list misses (§6); it is then added to that list. |
 
 ## 4. Decisions
 
 | # | Decision | Why |
 |---|---|---|
 | D1 | **An `aws` target** is one AWS account: its ID, the regions it may be used in, one role per human and the credential to start from (§5.4). `list_targets` returns `type: "aws"`. `run` and `elevate` are the same operations as for the other types; `interactive: true` is `invalid_request`. | One operation set (docs/02 D1). An account is what an approver can reason about and what a role belongs to. |
-| D2 | **Every run gets its own session of the human's role.** `nyyrikkid` calls STS with the Go SDK, already in the build through SOPS: the starting credential (OD6), then `AssumeRole` on the role configured for the `Grant`'s human, with `SourceIdentity` = the human's ID and `RoleSessionName` = `nyyrikki-<run id>`. With federation the starting credential is itself a role whose only permission is to assume the human roles. The role ARN and account in STS's answer must match the config. Nothing in the request influences any of it. | INV-05: AWS has no impersonation, but a role per human caps the request at that human's permissions, and CloudTrail names the human and the run. Two steps, because the web identity call can't set the source identity (M15). |
+| D2 | **Every run gets its own session of the human's role.** `nyyrikkid` calls STS with the Go SDK, already in the build through SOPS: the starting credential (OD6), then `AssumeRole` on the role configured for the `Grant`'s human, with `SourceIdentity` = the human's ID and `RoleSessionName` = `nyyrikki-<run id>`. With federation the starting credential is itself a role whose only permission is to assume the human roles. The role ARN and account in STS's answer must match the config. Nothing in the request influences any of it. *Revised 2026-12-30 (AW4)*: the source identity in the answer must match too, and STS is called in the target's first region, whatever region the request names. | INV-05: AWS has no impersonation, but a role per human caps the request at that human's permissions, and CloudTrail names the human and the run. Two steps, because the web identity call can't set the source identity (M15). |
 | D3 | **The AWS CLI runs in a second container, the executor** (OD2), from its own image: distroless, non-root, read-only root, no capabilities, no ServiceAccount token, no Secret, no config. It holds the pinned official CLI build and `nyyrikkid`, started as `nyyrikkid aws-executor`. It listens only on a Unix socket in an in-memory volume shared with Nyyrikki's container. One connection is one run: argv, stdin, session, deadline in; stdout, stderr, exit code out. It decides nothing. | The CLI can be steered by its arguments, so it must not share a filesystem with the bot token or the target credentials. A Unix socket is not reachable from the network. |
 | D4 | **The child's environment is built from nothing**: the three session values, the region, `HOME` and `TMPDIR` in the run's own in-memory directory, `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` = `/dev/null`, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`, `AWS_CLI_AUTO_PROMPT=off`, an empty `AWS_PAGER`, `LD_LIBRARY_PATH` for the CLI's own libraries (M1), an empty `PATH`. | docs/04 D6. No profile, alias, plugin, proxy or node credential applies. *Revised 2026-12-30 (AW3)*: also `LANG=C.UTF-8`, so that the CLI reads its arguments as UTF-8. |
 | D5 | **A strict parser of Nyyrikki's own checks the arguments against a table generated from the same CLI build** (M3). `args` is `<service> <operation>` (or `<service> wait <waiter>`), then flags. Refused as `invalid_request`: a command that isn't a modelled API operation or waiter; a flag that isn't in the command's table by its **exact full name** (M4); a flag given twice (M11); a value count that doesn't fit the flag; a value starting with `-`, unless written `--flag=-value`; any stray positional. Of the CLI's global flags only `--region`, `--output`, `--query`, `--no-paginate`, `--no-cli-pager` and `--cli-binary-format` are allowed, after the operation. `--cli-input-yaml` and `--generate-cli-skeleton` are refused too: JSON does the same as the first, and D8 can redact it. So `--endpoint-url`, `--profile`, `--debug`, `--no-verify-ssl`, `--ca-bundle` and `--no-sign-request` never pass (M8, M9). `--region` must be one of the target's `regions`; without it, the first is used and shown. *Revised 2026-12-29 (AW1)*: an operation whose command is the CLI's own code under the same name is refused too (M19); it is on the reviewed list of operations. The generator fails when it sees a sign of one, a missing `--cli-input-json` or a parameter with no argument, but a replacement that keeps all arguments shows neither, so taking a version in includes a look at the CLI's source. *Revised 2026-12-29 (AW2)*: a missing required argument is refused too, since the CLI would only fail after the approval. | The CLI's parser is Python and can't be linked in, as kubectl's is (docs/04 D2). An allowlist that refuses everything ambiguous leaves no input the two parsers could read differently in a way that matters: a mistake refuses a good command, rather than letting a bad one through. |
@@ -118,7 +118,7 @@ documentation, read the same day.
 | D12 | **Updates**: the CLI's version and the SHA-256 of both builds (x86_64, aarch64) are pinned in one file. The image build verifies them. The generator verifies AWS's PGP signature when a version is taken in, and CI regenerates the table and fails if it differs. | AWS releases often, so an update has to be one reviewed change. The diff of the table shows which commands became reachable. *Revised 2026-12-29 (AW1)*: it doesn't, because the table is compressed (0.5 MB). The generator prints the commands and arguments that changed instead, and the pull request that takes a version in includes that list. |
 | D13 | **Each run is confined with Landlock** (OD7). Before it executes the CLI, the child restricts itself: read and execute on the CLI and the system libraries, everything on its own run directory, `/dev/null` and `/dev/urandom`, read on `/etc/resolv.conf`, `/etc/hosts` and `/etc/nsswitch.conf`, without which no AWS hostname resolves (M18), and nothing else. It uses every restriction the kernel's Landlock version has, including signals from ABI 6 (Linux 6.12). ABI 1 (Linux 5.13) is the minimum: if Landlock is missing or any step fails, the CLI isn't started and the run is `unavailable`, `sandbox_unavailable`. There is no switch to run without it. | One run can't read another's session or files (M18). Below ABI 6 it could still stop another run, if D5 and D6 had failed first: that costs availability, not a credential. Requiring ABI 6 would rule out nodes still on 5.15, Ubuntu 22.04's standard kernel. It is also a second barrier behind D6. |
 | D14 | **The socket** is in a directory only the two containers mount. They run as different users, and the executor accepts a connection only from Nyyrikki's user ID (`SO_PEERCRED`), so the CLI can't call the executor (M18). Messages are length-prefixed, with a type and a size limit each; anything malformed or oversized ends the connection and the run. The first exchange is the protocol and CLI versions (D11). | The executor runs what it is sent, so who can send matters. |
-| D15 | **At most `aws.max_concurrent` runs (4) at a time; others wait**, first come first served, for at most 60 seconds and never past the elevation's expiry. The session is requested and the run's timeout starts when a slot is free. A run that gets none is `unavailable`, `executor_busy`, audited, with nothing run. | Refusing at once would waste an approval the human just gave. Four runs peak at about 400 MB (M2). |
+| D15 | **At most `aws.max_concurrent` runs (4) at a time; others wait**, first come first served, for at most 60 seconds and never past the elevation's expiry. The session is requested and the run's timeout starts when a slot is free. A run that gets none is `unavailable`, `executor_busy`, audited, with nothing run. | Refusing at once would waste an approval the human just gave. Four runs peak at about 400 MB (M2). *Revised 2026-12-30 (AW4)*: a run on an AWS target lasts at most 59 minutes, even if `run.max_timeout` is longer, because its session may not last more than an hour (M16). *Revised 2026-12-30 (review of #106)*: a run also stops waiting when the call that asked for it ends (`withdrawn`, `client_gone`), as an approval then goes to nobody (docs/02 D7). The same holds while its session is requested, until its start is recorded. A run that has started goes on, as on the other target types. |
 
 ### Rejected alternatives
 
@@ -210,8 +210,8 @@ targets:
 | `aws.max_concurrent` | the runner's queue (D15); the chart's memory limit for the executor has to fit it |
 | `account_id` | the check of role ARNs at load, the check of STS's answer (D2), the message (D8) |
 | `regions` | the parser (D5), the child's region (D4) |
-| `human_roles` | the runner's `AssumeRole` (D2), the message (D8). Every human in `humans` must have one, in `account_id`; anything else is a config error |
-| `credentials` | the STS client (D2), read on each use |
+| `human_roles` | the runner's `AssumeRole` (D2), the message (D8). Every human in `humans` must have one, in `account_id`; anything else is a config error. *Revised 2026-12-30 (AW4)*: a human's ID must also have at least 2 characters, as STS asks of a source identity |
+| `credentials` | the STS client (D2), read on each use. `access_key_file` is what `aws iam create-access-key --output json` prints |
 
 The chart adds the executor container, the shared in-memory volume, and,
 for federation, a projected ServiceAccount token for the audience
@@ -329,10 +329,9 @@ Nyyrikki never configures AWS and doesn't check the boundary.
 | **AW6** | The `s3` commands of OD5 | G12 |
 
 Ordering notes: M15 is run on a real account before AW4, and before the
-doc is approved if possible, since D2 rests on it. M20 is confirmed there
-before AW4 too; each of its operations that shows the credential is
-refused. AW1 comes first: the
-parser is only as good as its table. AW2 and AW3 can go in parallel.
+doc is approved if possible, since D2 rests on it. *Revised 2026-12-30*:
+M20 isn't waited for (OD10). AW1 comes first: the parser is only as good
+as its table. AW2 and AW3 can go in parallel.
 Nothing reaches AWS before AW4.
 
 ## 9. Risks and open questions
@@ -356,13 +355,14 @@ Nothing reaches AWS before AW4.
   and the MCP tool's description has to say it up front.
 - **Landlock has to be enabled on the node**, not only new enough, and
   the seccomp profile has to allow it. Docker's default does (M18). The
-  owner's nodes are still to be checked. A node without it
+  owner's nodes have it (read on each, 2026-12-30). A node without it
   can't run AWS targets.
 - **Commands run at the same time have no order.** An agent whose command
   depends on another has to wait for its result; the tool description
   says so.
 - **Not measured**: the aarch64 build (it is published for this version,
-  but wasn't run), and everything that needs a real account (M15, M17, M20).
+  but wasn't run), and what needs a real account and is left:
+  M15's federation route, M17, and M20, which the owner settled with OD10.
 
 ## 10. How it was implemented (YYYY-MM-DD)
 
@@ -483,5 +483,34 @@ Nothing reaches AWS before AW4.
   naming a file, each tried without Landlock and without the parser; 7 of
   them do send the file when neither is there. **The job needs Landlock on
   the runner**, and fails without it.
+
+### AW4 (2026-12-30)
+
+- `internal/awstarget` has the STS client (`sts.go`) and the runner
+  (`runner.go`), dispatched and wired as the other types are.
+- **The STS client takes nothing from the environment**: region,
+  credential and HTTP client are set in the code, so `AWS_ENDPOINT_URL_STS`
+  or a proxy setting can't send a token elsewhere. It follows no redirect.
+  Sessions aren't reused, the base role's included: with federation a run
+  makes two STS calls.
+- **The order of a run**: the grant and role are checked, a slot is taken,
+  the time limit starts, the session is made, `run_started` is written, the
+  CLI starts. A failure up to there, or one where the executor says that it
+  didn't start the CLI, is audited as `dependency_failed` (`decision` when
+  what covered the run ended) and the agent is told that nothing was run.
+- **An executor that can't be reached or stops answering** gives
+  `executor_unavailable` and "may have run", audited as `run_finished` with
+  exit code -1: from the outside, the two look the same. So does an
+  executor that is stopped during a run; it answers `executor_deadline`,
+  which counts as the run's time limit only within a second of it.
+- **D9 searches all of the output**, also what the limit drops, so a token
+  that the limit cuts in two is found. The end of a cut run isn't covered:
+  its output can end in the first part of a token.
+- STS's failures are `credentials_unavailable`, `sts_denied`,
+  `sts_unavailable` and `sts_mismatch`. AWS's text is in Nyyrikki's log,
+  without the credentials that were sent.
+- The tests use a fake STS and a fake executor that has its own copy of the
+  protocol. The real executor is tested in AW3's tests; the two together
+  first run in AW5's.
 
 ## 11. Post-implementation review (YYYY-MM-DD)

@@ -45,7 +45,7 @@ All checked on 2026-10-26.
 | # | Claim | How | Result |
 |---|---|---|---|
 | M1 | go-sdk v1.8.0: `StreamableHTTPOptions.Stateless` answers GET and DELETE with 405 and creates a temporary session per POST; a tool handler gets `req.Session` and can send `NotifyProgress` with the request's `progressToken`; the client side has `ProgressNotificationHandler` | read `mcp/streamable.go`, `mcp/client.go`, `mcp/streamable_test.go` at v1.8.0 | Confirmed. D3, D7 |
-| M2 | A tool handler's context is cancelled when the client drops the HTTP request in stateless mode | read `serveStateless` at v1.8.0: the session is bound to the request's context | Confirmed from source; GW3 has a test that asserts the pending approval is withdrawn on disconnect |
+| M2 | A tool handler's context is cancelled when the client drops the HTTP request in stateless mode | read `serveStateless` at v1.8.0: the session is bound to the request's context | Confirmed from source; GW3 has a test that asserts the pending approval is withdrawn on disconnect. *Corrected 2026-12-30 (found in review of #106)*: **wrong**. The SDK detaches the handler's context from the request, and that test only covers the decision point, so a client that went away didn't withdraw its approval. Nyyrikki now ends the call's context with the request itself, for `run` and `elevate` (`endsWithRequest` in `internal/mcpserver`); `TestDisconnectWithdraws` drops real connections, for three protocol versions |
 | M3 | Codex's tool timeout defaults differ between its docs (60 s) and its source (300 s); Claude Code's default tool timeout is effectively unbounded | `docs/measured.md` (MCP clients M4, M5), re-read the same sources | Confirmed. D7's default wait (3 min) is longer than Codex's documented 60 s and shorter than the 300 s in its source, so the setup docs set Codex's `tool_timeout_sec` explicitly; that, not the default, is what makes it work. *2026-12-28*: the default wait is now 1h (D7), longer than both; the setup docs' `tool_timeout_sec` is raised to match |
 | M4 | `github.com/go-jose/go-jose/v4` v4.1.6 (Apache-2.0) verifies JWS with an explicit algorithm allowlist, parses JWKs and computes RFC 7638 thumbprints | pkg.go.dev, module source | Confirmed. D2 |
 
@@ -299,6 +299,11 @@ the elevation half of GW3 and GW6.
   `Decide`. `Grant` lives in `internal/decision/internal/grant` so that
   only the decision tree (and `decisiontest`, for tests) can construct
   one; `TestOnlyDecisionMakesGrants` enforces G7.
+- **D7, a client that leaves while its prompt is sent** (2026-12-30,
+  review of #106): the send is seen through and the message stored, so
+  that the withdrawal can edit it; without its ID the buttons would stay
+  in the chat. A client that leaves while the prompt waits for its turn
+  (docs/05 D11) leaves no message.
 - **D7, settle order**: a waiter that loses the compare-and-set to a
   settle it isn't told about (another process's restart expiry) reads
   the final state from SQLite instead of blocking. Found by

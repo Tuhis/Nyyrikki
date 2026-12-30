@@ -5,8 +5,10 @@
 package runner
 
 import (
+	"context"
 	"time"
 
+	"github.com/Tuhis/Nyyrikki/internal/awstarget"
 	"github.com/Tuhis/Nyyrikki/internal/codes"
 	"github.com/Tuhis/Nyyrikki/internal/decision"
 	"github.com/Tuhis/Nyyrikki/internal/kubectl"
@@ -17,15 +19,18 @@ import (
 )
 
 // Runners holds one runner per target type. SSH is nil when no target is
-// an SSH target, and SOPS when none is a SOPS target.
+// an SSH target, and so are SOPS and AWS without targets of theirs.
 type Runners struct {
 	Kubernetes *kubectl.Runner
 	SSH        *sshtarget.Runner
 	SOPS       *sopstarget.Runner
+	AWS        *awstarget.Runner
 }
 
-// Run runs a non-interactive request. g is released on every path.
-func (r Runners) Run(g *decision.Grant, req target.Request, timeout time.Duration) (*target.Result, error) {
+// Run runs a non-interactive request. ctx is the call's: a run that still
+// waits for its turn ends with it (docs/11 D15), one that has started
+// doesn't. g is released on every path.
+func (r Runners) Run(ctx context.Context, g *decision.Grant, req target.Request, timeout time.Duration) (*target.Result, error) {
 	switch c := req.(type) {
 	case *request.Canonical:
 		if r.Kubernetes != nil {
@@ -38,6 +43,10 @@ func (r Runners) Run(g *decision.Grant, req target.Request, timeout time.Duratio
 	case *sopstarget.Request:
 		if r.SOPS != nil {
 			return r.SOPS.Run(g, c, timeout)
+		}
+	case *awstarget.Request:
+		if r.AWS != nil {
+			return r.AWS.Run(ctx, g, c, timeout)
 		}
 	}
 	return nil, noRunner(g)
