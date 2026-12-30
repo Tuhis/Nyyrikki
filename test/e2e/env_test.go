@@ -135,6 +135,13 @@ func setup(t *testing.T) *env {
 		Logf:            t.Logf,
 	}
 
+	// A cluster that is kept outlives the test's directory, so its state
+	// stays in its own volume.
+	if keep := os.Getenv("NYYRIKKI_E2E_KEEP") != ""; !keep && onTmpfs(t, dir) {
+		cfg.StateDir = filepath.Join(dir, "state")
+	}
+	t.Logf("etcd's and the volumes' directory on the host: %q (empty: in the node's docker volume)", cfg.StateDir)
+
 	// During setup, a Ctrl-C or SIGTERM ends the running stack step, with
 	// its process group, and so fails the setup; the cleanups then remove
 	// the stack (go test waits for them). Without this, the steps' own
@@ -178,6 +185,8 @@ func setup(t *testing.T) *env {
 		t.Fatalf("build fakebot: %v\n%s", err, out)
 	}
 	os.Chmod(filepath.Join(botDir, "fakebot"), 0o755)
+	platform := "linux/" + runtime.GOARCH
+	pull(t, platform, distroless)
 	run(t, "docker", "run", "-d", "--name", fakebotName, "--network", networkName, "--ip", botIP,
 		"-v", botDir+":/app:ro", distroless, "/app/fakebot", "-cert", "/app/tls.crt", "-key", "/app/tls.key")
 	e.tg = &fakeBot{api: "https://" + botIP + ":8443", control: "http://" + botIP + ":9000"}
@@ -189,8 +198,7 @@ func setup(t *testing.T) *env {
 	// and the node pulling it itself failed on CI runners whose network's
 	// DNS misbehaved ("lookup registry-1.docker.io on 10.231.0.1:53:
 	// server misbehaving", #50).
-	platform := "linux/" + runtime.GOARCH
-	run(t, "docker", "pull", "-q", "--platform", platform, busyboxImage)
+	pull(t, platform, busyboxImage)
 	bbTar := filepath.Join(e.dir, "busybox.tar")
 	if out, err := exec.Command("docker", "save", "--platform", platform, "-o", bbTar, busyboxImage).CombinedOutput(); err != nil {
 		// Older Docker has no save --platform; the pull above already
@@ -240,7 +248,65 @@ func setup(t *testing.T) *env {
 	must(t, st.Install(e.values, true))
 	e.kubectl(t, "-n", workNS, "wait", "--for=condition=Ready", "pod/box", "--timeout=120s")
 	e.waitCanonical(t)
+	e.checkState(t)
 	return e
+}
+
+const tmpfsMagic = 0x01021994 // statfs(2)
+
+// onTmpfs reports whether dir is on a tmpfs. The self-hosted runners' work
+// volume is; their docker store is a network disk whose fsyncs, under
+// load, took longer than etcd and the audit log wait (2026-12-30).
+func onTmpfs(t *testing.T, dir string) bool {
+	t.Helper()
+	var fs syscall.Statfs_t
+	must(t, syscall.Statfs(dir, &fs))
+	return int64(fs.Type) == tmpfsMagic
+}
+
+// checkState checks, in the node, that etcd's data and Nyyrikki's database
+// are where StateDir says, and logs how much they took at the end. It does
+// nothing without a StateDir.
+func (e *env) checkState(t *testing.T) {
+	t.Helper()
+	if e.st.StateDir == "" {
+		return
+	}
+	node := clusterName + "-control-plane"
+	files := run(t, "docker", "exec", node, "find", stack.NodeEtcdDir+"/member/snap/db", stack.NodeVolumesDir, "-type", "f")
+	if !strings.Contains(files, "/nyyrikki.db\n") {
+		t.Fatalf("Nyyrikki's database isn't in %s:\n%s", stack.NodeVolumesDir, files)
+	}
+	for _, f := range strings.Fields(files) {
+		mount := strings.TrimSpace(run(t, "docker", "exec", node, "findmnt", "-rno", "FSTYPE,TARGET,SOURCE", "--target", f))
+		t.Logf("%s is on %s", f, mount)
+		if !strings.HasPrefix(mount, "tmpfs ") {
+			t.Errorf("%s is not on tmpfs: %s", f, mount)
+		}
+	}
+	t.Cleanup(func() {
+		out, err := exec.Command("docker", "exec", node, "sh", "-c",
+			"du -sm "+stack.NodeEtcdDir+" "+stack.NodeVolumesDir+"; df -m "+stack.NodeEtcdDir).CombinedOutput()
+		t.Logf("the state directories at the end, in MiB (%v):\n%s", err, out)
+	})
+}
+
+// pull pulls image for the platform, trying a few times: a registry that
+// couldn't be reached for a moment failed a whole run (gcr.io, 2026-12-30).
+func pull(t *testing.T, platform, image string) {
+	t.Helper()
+	const attempts = 4
+	for i := 1; ; i++ {
+		out, err := stack.Run("docker", "pull", "-q", "--platform", platform, image)
+		if err == nil {
+			return
+		}
+		if i == attempts {
+			t.Fatalf("%v\n(attempt %d, the last)", err, i)
+		}
+		t.Logf("docker pull %s (attempt %d): %s", image, i, out)
+		time.Sleep(time.Duration(i) * 10 * time.Second)
+	}
 }
 
 // waitCanonical waits until the canonical URL answers.
