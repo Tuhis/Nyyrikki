@@ -49,8 +49,8 @@ type nameReview struct {
 	class string // secret, shown, identifier, code
 	line  string
 	used  bool
-	// For code: what was reviewed, and what this build has (see opSet), its
-	// operations and the fields below it.
+	// For code: what was reviewed, and what this build has (see opSet): where
+	// each operation has it, and the fields below it.
 	set   string
 	found map[string]bool
 }
