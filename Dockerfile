@@ -14,7 +14,7 @@
 FROM scratch AS ci-cache
 FROM scratch AS ci-awscli
 
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5 AS build
 WORKDIR /src
 # go-licenses, for the licence notices (docs/09 D3). Keep the version equal
 # to GO_LICENSES_VERSION in .github/workflows/ci.yml; the CI image job
