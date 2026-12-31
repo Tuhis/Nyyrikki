@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/Tuhis/Nyyrikki/compare/v0.8.1...v0.9.0) (2026-12-31)
+
+
+### Features
+
+* **deploy:** add the Terraform module that sets up AWS ([#113](https://github.com/Tuhis/Nyyrikki/issues/113)) ([27230c6](https://github.com/Tuhis/Nyyrikki/commit/27230c6e33baf83c305d9c6c34aa5b0bb1a82e50))
+* **deploy:** deploy the container that runs the AWS CLI ([#111](https://github.com/Tuhis/Nyyrikki/issues/111)) ([7e78740](https://github.com/Tuhis/Nyyrikki/commit/7e787409fe76cda22ab4398d0103db17ef67d778))
+* **passthrough:** offer aws s3 ls, cp, mv and rm ([#116](https://github.com/Tuhis/Nyyrikki/issues/116)) ([e9b3537](https://github.com/Tuhis/Nyyrikki/commit/e9b35379936686968a7a6bdf985edd6d9fb272a0))
+* **passthrough:** run approved AWS CLI commands as the human's role ([#106](https://github.com/Tuhis/Nyyrikki/issues/106)) ([26fee44](https://github.com/Tuhis/Nyyrikki/commit/26fee44c221729dafb35995b57dc8677be9df039))
+
+
+### Bug Fixes
+
+* **gateway:** settle every copy of an enrollment prompt ([#109](https://github.com/Tuhis/Nyyrikki/issues/109)) ([d8053d0](https://github.com/Tuhis/Nyyrikki/commit/d8053d0f0dbfa123692e942f9b3dbb49061de895))
+* **passthrough:** don't start a waiting AWS command after its elevation ended ([#114](https://github.com/Tuhis/Nyyrikki/issues/114)) ([d66e078](https://github.com/Tuhis/Nyyrikki/commit/d66e078cf923efae4ad3a3e9817c9e6fa0b411be))
+
 ## [0.8.1](https://github.com/Tuhis/Nyyrikki/compare/v0.8.0...v0.8.1) (2026-12-30)
 
 
