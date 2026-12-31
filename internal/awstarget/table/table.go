@@ -36,7 +36,7 @@ type Table struct {
 // Command is one API operation or waiter.
 type Command struct {
 	// Operation is the API operation, as "service:Operation" with the
-	// model's names.
+	// model's names. Empty for the aws s3 commands, which call several.
 	Operation string `json:"op"`
 	// Refused says why the command must not run; empty if it may.
 	Refused Refusal `json:"refused,omitempty"`
@@ -71,6 +71,10 @@ type Arg struct {
 	Positional bool `json:"p,omitempty"`
 	// Path marks a value the CLI opens as a file.
 	Path Path `json:"f,omitempty"`
+	// Repeat arguments may be given more than once: the CLI keeps them all.
+	Repeat bool `json:"m,omitempty"`
+	// Region marks a value that is a region the command runs in.
+	Region bool `json:"g,omitempty"`
 	// Refused arguments exist, but must not be given.
 	Refused bool `json:"x,omitempty"`
 	// Fields marks a string with fields of its own: the models say it holds
@@ -96,6 +100,11 @@ const (
 	PathIn Path = "in"
 	// PathOut is written: only /dev/stdout is allowed.
 	PathOut Path = "out"
+	// PathS3 is an s3:// address: anything else is a local path to the CLI
+	// (docs/11 OD5).
+	PathS3 Path = "s3"
+	// PathS3Stream is that, or "-" for stdin or stdout.
+	PathS3Stream Path = "s3-stream"
 )
 
 // Sounds matches the names that may hold a secret (docs/11 D8).

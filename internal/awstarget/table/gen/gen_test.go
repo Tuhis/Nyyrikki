@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -133,7 +134,7 @@ func writeBuild(t *testing.T, name string, rows []row, files map[string]string) 
 	for _, r := range rows {
 		exec(`INSERT OR IGNORE INTO command_table (command, parent) VALUES (?, ?)`, r.cmd, r.parent)
 		exec(`INSERT INTO param_table (argname, type_name, command, parent, nargs, positional_arg, required)
-			VALUES (?, ?, ?, ?, ?, '0', ?)`, r.arg, r.typ, r.cmd, r.parent, r.nargs, r.required)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, r.arg, r.typ, r.cmd, r.parent, r.nargs, map[bool]string{true: "1", false: "0"}[r.arg == "paths"], r.required)
 	}
 	exec(`COMMIT`)
 	if err := db.Close(); err != nil {
@@ -448,6 +449,67 @@ thing put-thing --text fields
 	if args["in"].Path != table.PathIn || !args["no"].Refused || !args["key"].Secret || args["many"].NArgs != "*" ||
 		!args["copy"].Secret || !args["text"].Fields || args["copy"].Fields || !slices.Contains(args["many"].SecretKeys, "Env") {
 		t.Errorf("%+v", args)
+	}
+}
+
+// TestS3Commands: nothing of an aws s3 command gets into the table without
+// a review, and only the commands that are offered do (docs/11 OD5).
+func TestS3Commands(t *testing.T) {
+	rows := append(fakeRows(),
+		row{"aws.s3", "cp", "paths", "string", "2", false}, row{"aws.s3", "cp", "recursive", "boolean", nil, false},
+		row{"aws.s3", "cp", "include", "string", "1", false}, row{"aws.s3", "cp", "source-region", "string", nil, false},
+		row{"aws.s3", "cp", "links", "boolean", nil, false},
+		row{"aws.s3", "ls", "paths", "string", "?", false},
+		row{"aws.s3", "sync", "paths", "string", "2", false})
+	const lists = `
+s3 cp --paths s3-stream
+s3 ls --paths s3
+s3 * --recursive value
+s3 * --include repeat
+s3 * --source-region region
+s3 * --links refuse
+`
+	gen := func(rows []row, lists string) (*table.Table, []string) {
+		return fakeGenerate(t, rows, fakeFiles(), fakeArguments+lists, fakeOperations, fakeSecrets)
+	}
+	tab, problems := gen(rows, lists)
+	if len(problems) > 0 {
+		t.Fatalf("problems: %q", problems)
+	}
+	want := []table.Arg{
+		{Name: "paths", Type: "string", NArgs: "2", Required: true, Positional: true, Path: table.PathS3Stream},
+		{Name: "recursive", Type: "boolean", NArgs: "0"},
+		{Name: "include", Type: "string", NArgs: "1", Repeat: true},
+		{Name: "source-region", Type: "string", Region: true},
+		{Name: "links", Type: "boolean", NArgs: "0", Refused: true},
+	}
+	if got := tab.Services["s3"]["cp"].Args; !reflect.DeepEqual(got, want) {
+		t.Errorf("s3 cp: %+v", got)
+	}
+	if ls := tab.Services["s3"]["ls"].Args; len(ls) != 1 || ls[0].Required || ls[0].Path != table.PathS3 {
+		t.Errorf("s3 ls: %+v", ls)
+	}
+	if _, ok := tab.Services["s3"]["sync"]; ok {
+		t.Error("s3 sync is in the table")
+	}
+
+	for name, c := range map[string]struct {
+		more  []row
+		lists string
+		want  string
+	}{
+		"new argument":     {[]row{{"aws.s3", "ls", "new", "string", nil, false}}, lists, "added or changed: s3 ls --new"},
+		"secret-sounding":  {[]row{{"aws.s3", "ls", "token", "string", nil, false}}, lists + "s3 ls --token value\n", "secret-sounding name: s3 ls --token"},
+		"path as a value":  {nil, strings.Replace(lists, "ls --paths s3", "ls --paths value", 1), "a path without its class"},
+		"value as a path":  {nil, strings.Replace(lists, "--links refuse", "--links s3", 1), "a path without its class"},
+		"another class":    {nil, strings.Replace(lists, "--links refuse", "--links stdin", 1), "class not for an aws s3 command"},
+		"entry for no one": {nil, lists + "s3 * --gone value\n", "not in this build"},
+		"class elsewhere":  {[]row{{"aws.thing", "put-thing", "x", "string", nil, false}}, lists + "thing put-thing --x repeat\n", "class only for an aws s3 command"},
+	} {
+		_, problems := gen(append(slices.Clone(rows), c.more...), c.lists)
+		if !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, c.want) }) {
+			t.Errorf("%s: problems %q, want %q", name, problems, c.want)
+		}
 	}
 }
 

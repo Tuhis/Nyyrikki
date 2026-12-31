@@ -14,9 +14,12 @@ import (
 // aliases are the services whose command isn't their model's directory.
 var aliases = map[string]string{"s3api": "s3", "deploy": "codedeploy", "configservice": "config"}
 
-// notModelled are the CLI's own commands that share a model's name: "aws s3"
-// is the high-level command, and "aws s3api" the API (docs/11 OD5).
-var notModelled = map[string]bool{"s3": true}
+// s3Commands are the high-level "aws s3" commands that are offered (docs/11
+// OD5). They are the CLI's own code, so every argument of theirs is reviewed.
+// The service shares its name with the model of "aws s3api".
+var s3Commands = map[string]bool{"ls": true, "cp": true, "mv": true, "rm": true}
+
+const s3Service = "s3"
 
 // left out of the table: docs/11 D5 refuses them for every command.
 var leftOut = map[string]bool{"cli-input-yaml": true, "generate-cli-skeleton": true}
@@ -78,7 +81,13 @@ func generate(b *build, version string, rev *reviewed) (*table.Table, []string) 
 	g := &generator{rev: rev, problems: map[string]bool{}}
 	t := &table.Table{Version: version, Services: map[string]map[string]table.Command{}}
 	for _, c := range b.commands {
-		if notModelled[c.service] {
+		if c.service == s3Service {
+			if s3Commands[c.name] {
+				if t.Services[s3Service] == nil {
+					t.Services[s3Service] = map[string]table.Command{}
+				}
+				t.Services[s3Service][c.name] = g.s3Command(c)
+			}
 			continue
 		}
 		dir := c.service
@@ -178,6 +187,46 @@ func (g *generator) command(m *model, op *operation, c command, id string) table
 	return out
 }
 
+// s3Command describes one of s3Commands, by the reviewed list alone.
+func (g *generator) s3Command(c command) table.Command {
+	var out table.Command
+	for _, a := range c.args {
+		arg := table.Arg{Name: a.name, Type: a.typ, NArgs: a.nargs, Positional: a.positional}
+		if a.typ == "boolean" && a.nargs == "" {
+			arg.NArgs = "0"
+		}
+		arg.Required = a.positional && a.nargs != "?"
+		rev := g.rev.arg(c.service, c.name, a.name)
+		if rev == nil {
+			g.problem("argument the CLI added or changed: %s %s --%s (%s%s)", c.service, c.name, a.name, a.typ, a.nargs)
+			continue
+		}
+		switch rev.class {
+		case "value":
+		case "refuse":
+			arg.Refused = true
+		case "repeat":
+			arg.Repeat = true
+		case "region":
+			arg.Region = true
+		case "s3":
+			arg.Path = table.PathS3
+		case "s3-stream":
+			arg.Path = table.PathS3Stream
+		default:
+			g.problem("class not for an aws s3 command: %s", rev.line)
+		}
+		if a.positional != (arg.Path != "") {
+			g.problem("a path without its class, or a class without a path: %s %s --%s", c.service, c.name, a.name)
+		}
+		if table.Sounds.MatchString(a.name) && !arg.Refused {
+			g.problem("argument the CLI added with a secret-sounding name: %s %s --%s", c.service, c.name, a.name)
+		}
+		out.Args = append(out.Args, arg)
+	}
+	return out
+}
+
 // arg describes one argument, and returns the operation's parameters it sets.
 func (g *generator) arg(m *model, op *operation, c command, a indexArg, members map[string]*ref) (table.Arg, []string) {
 	out := table.Arg{Name: a.name, Type: a.typ, NArgs: a.nargs, Required: a.required, Positional: a.positional}
@@ -227,6 +276,8 @@ func (g *generator) arg(m *model, op *operation, c command, a indexArg, members 
 		out.NArgs = *rev.nargs
 	}
 	switch rev.class {
+	case "repeat", "region", "s3", "s3-stream":
+		g.problem("class only for an aws s3 command: %s", rev.line)
 	case "fields":
 		out.Fields = true
 	case "secret":

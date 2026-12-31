@@ -89,7 +89,6 @@ func TestRefuses(t *testing.T) {
 		"unknown service":         {args: []string{"sqss", "list-queues"}, detail: DetailUnknownCommand},
 		"unknown operation":       {args: []string{"sqs", "list-queue"}, detail: DetailUnknownCommand},
 		"help":                    {args: []string{"sqs", "help"}, detail: DetailUnknownCommand},
-		"s3":                      {args: []string{"s3", "ls"}, detail: DetailUnknownCommand},
 		"configure":               {args: []string{"configure", "export-credentials"}, detail: DetailUnknownCommand},
 		"CLI command of service":  {args: []string{"cloudformation", "deploy"}, detail: DetailUnknownCommand},
 		"wait alone":              {args: []string{"ec2", "wait"}, detail: DetailNoCommand},
@@ -186,6 +185,134 @@ func TestRefuses(t *testing.T) {
 	}
 }
 
+// TestS3 covers docs/11 OD5 (G12): the aws s3 commands that are offered,
+// between s3:// addresses and, for cp, through "-".
+func TestS3(t *testing.T) {
+	const a, b = "s3://a/k", "s3://b/k"
+	for name, c := range map[string]struct {
+		args  string // separated by spaces
+		stdin string
+	}{
+		"ls":                     {args: "ls"},
+		"ls address":             {args: "ls s3://a/p/ --recursive --human-readable --summarize"},
+		"ls flag first":          {args: "ls --recursive s3://a/p/"},
+		"ls everything":          {args: "ls s3://"},
+		"cp":                     {args: "cp s3://a/k s3://b/k"},
+		"cp flags first":         {args: "cp --acl private --region us-east-1 s3://a/k s3://b/k"},
+		"cp optional value":      {args: "cp --sse aws:kms s3://a/k s3://b/k"},
+		"cp optional value, =":   {args: "cp --sse=aws:kms s3://a/k s3://b/k"},
+		"cp optional value last": {args: "cp s3://a/k s3://b/k --sse"},
+		"cp access point":        {args: "cp s3://arn:aws:s3:eu-north-1:123456789012:accesspoint/ap/k s3://b/k"},
+		"cp source region":       {args: "cp s3://a/k s3://b/k --source-region us-east-1"},
+		"cp from stdin":          {args: "cp - s3://b/k --content-type text/plain", stdin: "hello"},
+		"cp from empty stdin":    {args: "cp - s3://b/k"},
+		"cp from stdin, last":    {args: "cp --only-show-errors - s3://b/k", stdin: "hello"},
+		"cp to stdout":           {args: "cp s3://a/k -"},
+		"cp tags":                {args: "cp - s3://b/k --tags a b --tags c d --metadata k=v", stdin: "x"},
+		"mv":                     {args: "mv s3://a/ s3://b/ --recursive --exclude * --include *.log --include *.txt"},
+		"rm":                     {args: "rm s3://a/k"},
+		"rm recursive":           {args: "rm s3://a/p --recursive --dryrun"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := append([]string{"s3"}, strings.Fields(c.args)...)
+			r := mustParse(t, c.stdin, args...)
+			if !slices.Equal(r.Argv(), args) || r.Prompt().Command != "s3 "+args[1] {
+				t.Fatalf("argv %q, command %q", r.Argv(), r.Prompt().Command)
+			}
+			if got := r.redactedArgv(); !slices.Equal(got, args) {
+				t.Errorf("shown %q", got)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		args   []string
+		stdin  string
+		detail string
+	}{
+		"sync":                       {args: []string{"sync", a, b}, detail: DetailUnknownCommand},
+		"presign":                    {args: []string{"presign", a}, detail: DetailUnknownCommand},
+		"website":                    {args: []string{"website", a}, detail: DetailUnknownCommand},
+		"mb":                         {args: []string{"mb", a}, detail: DetailUnknownCommand},
+		"rb":                         {args: []string{"rb", a}, detail: DetailUnknownCommand},
+		"help":                       {args: []string{"cp", "help"}, detail: DetailMissingArgument},
+		"ls bare bucket":             {args: []string{"ls", "a/k"}, detail: DetailPath},
+		"cp from a file":             {args: []string{"cp", "/proc/self/environ", b}, detail: DetailPath},
+		"cp to a file":               {args: []string{"cp", a, "/tmp/x"}, detail: DetailPath},
+		"cp to here":                 {args: []string{"cp", a, "."}, detail: DetailPath},
+		"cp from /dev/stdin":         {args: []string{"cp", "/dev/stdin", b}, stdin: "x", detail: DetailPath},
+		"cp to /dev/stdout":          {args: []string{"cp", a, "/dev/stdout"}, detail: DetailPath},
+		"cp file://":                 {args: []string{"cp", "file:///dev/stdin", b}, stdin: "x", detail: DetailPath},
+		"cp file:// in the key":      {args: []string{"cp", "s3://a/file:///dev/stdin", b}, detail: DetailPath},
+		"cp upper case":              {args: []string{"cp", "S3://a/k", b}, detail: DetailPath},
+		"cp space in front":          {args: []string{"cp", " s3://a/k", b}, detail: DetailPath},
+		"cp one slash":               {args: []string{"cp", "s3:/a/k", b}, detail: DetailPath},
+		"cp empty path":              {args: []string{"cp", "", b}, detail: DetailPath},
+		"mv from a file":             {args: []string{"mv", "/tmp/x", b}, detail: DetailPath},
+		"mv to a file":               {args: []string{"mv", a, "/tmp/x"}, detail: DetailPath},
+		"mv from stdin":              {args: []string{"mv", "-", b}, stdin: "x", detail: DetailPath},
+		"mv to stdout":               {args: []string{"mv", a, "-"}, detail: DetailPath},
+		"rm a file":                  {args: []string{"rm", "/tmp/x"}, detail: DetailPath},
+		"rm -":                       {args: []string{"rm", "-"}, detail: DetailPath},
+		"ls -":                       {args: []string{"ls", "-"}, detail: DetailPath},
+		"stdin to stdout":            {args: []string{"cp", "-", "-"}, stdin: "x", detail: DetailPath},
+		"recursive from stdin":       {args: []string{"cp", "-", b, "--recursive"}, stdin: "x", detail: DetailArguments},
+		"recursive to stdout":        {args: []string{"cp", "--recursive", a, "-"}, detail: DetailArguments},
+		"stdin nothing reads":        {args: []string{"cp", a, b}, stdin: "x", detail: DetailStdin},
+		"stdin to stdout's cp":       {args: []string{"cp", a, "-"}, stdin: "x", detail: DetailStdin},
+		"no path":                    {args: []string{"cp"}, detail: DetailMissingArgument},
+		"one path":                   {args: []string{"cp", a}, detail: DetailMissingArgument},
+		"rm without a path":          {args: []string{"rm", "--recursive"}, detail: DetailMissingArgument},
+		"three paths":                {args: []string{"cp", a, b, a}, detail: DetailArguments},
+		"rm two paths":               {args: []string{"rm", a, b}, detail: DetailArguments},
+		"paths apart":                {args: []string{"cp", a, "--acl", "private", b}, detail: DetailMissingArgument},
+		"path taken by a flag":       {args: []string{"cp", "--sse", a, b}, detail: DetailMissingArgument},
+		"path after an open flag":    {args: []string{"cp", "--sse", "--region", "us-east-1", a, b}, detail: DetailArguments},
+		"path after grants":          {args: []string{"cp", "--grants", "read=id=1", "--region", "us-east-1", a, b}, detail: DetailArguments},
+		"- taken by a flag":          {args: []string{"cp", "--content-type", "-", b}, stdin: "x", detail: DetailMissingArgument},
+		"metadata from a file":       {args: []string{"cp", a, b, "--metadata", "k@=file:///proc/self/environ"}, detail: DetailPath},
+		"metadata from stdin":        {args: []string{"cp", a, b, "--metadata", "file:///dev/stdin"}, stdin: "{}", detail: DetailPath},
+		"broken JSON metadata":       {args: []string{"cp", a, b, "--metadata", `{"a"`}, detail: DetailJSON},
+		"customer key":               {args: []string{"cp", a, b, "--sse-c", "--sse-c-key", "k"}, detail: DetailRefusedFlag},
+		"customer key from a file":   {args: []string{"cp", a, b, "--sse-c-key", "fileb:///dev/stdin"}, stdin: "x", detail: DetailRefusedFlag},
+		"copy source's customer key": {args: []string{"cp", a, b, "--sse-c-copy-source-key", "k"}, detail: DetailRefusedFlag},
+		"symlinks":                   {args: []string{"cp", a, b, "--no-follow-symlinks"}, detail: DetailRefusedFlag},
+		"case conflict":              {args: []string{"cp", a, b, "--case-conflict", "skip"}, detail: DetailRefusedFlag},
+		"other source region":        {args: []string{"cp", a, b, "--source-region", "us-west-2"}, detail: DetailRegion},
+		"source region as a host":    {args: []string{"cp", a, b, "--source-region=evil.example/x"}, detail: DetailRegion},
+		"other region":               {args: []string{"cp", a, b, "--region", "us-west-2"}, detail: DetailRegion},
+		"flag twice":                 {args: []string{"cp", a, b, "--acl", "private", "--acl", "public-read"}, detail: DetailDuplicateFlag},
+		"abbreviated":                {args: []string{"rm", a, "--recursiv"}, detail: DetailUnknownFlag},
+		"another command's flag":     {args: []string{"rm", a, "--acl", "private"}, detail: DetailUnknownFlag},
+		"endpoint":                   {args: []string{"cp", a, b, "--endpoint-url", "https://evil.example"}, detail: DetailUnknownFlag},
+		"no-sign-request":            {args: []string{"ls", a, "--no-sign-request"}, detail: DetailUnknownFlag},
+		"--":                         {args: []string{"cp", "--", a, b}, detail: DetailUnknownFlag},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := parse(append([]string{"s3"}, c.args...), c.stdin)
+			if codes.Of(err) != codes.InvalidRequest || codes.DetailOf(err) != c.detail {
+				t.Fatalf("got %v (%s), want %s", err, codes.DetailOf(err), c.detail)
+			}
+		})
+	}
+}
+
+// TestS3Display: what is uploaded is shown, and a secret-sounding tag or
+// metadata key hides its value.
+func TestS3Display(t *testing.T) {
+	r := mustParse(t, "the content", "s3", "cp", "-", "s3://b/k", "--tags", "team", "a", "--tags", "password", "hunter2", "--metadata", "apiToken=hunter2")
+	if got := r.DisplayStdin(); got != "the content" {
+		t.Errorf("stdin shown as %q", got)
+	}
+	for _, got := range []string{r.DisplayCommand(), strings.Join(r.Audit().Argv, " ")} {
+		if strings.Contains(got, "hunter2") || !strings.Contains(got, "cp - s3://b/k --tags team a --tags password ") {
+			t.Errorf("shown as %s", got)
+		}
+	}
+	if got := mustParse(t, "", "s3", "cp", "-", "s3://b/k").DisplayStdin(); got != "‹empty›" {
+		t.Errorf("empty stdin shown as %q", got)
+	}
+}
+
 func TestInteractive(t *testing.T) {
 	_, err := Parse([]string{"sts", "get-caller-identity"}, nil, true, regions)
 	if codes.Of(err) != codes.InvalidRequest || codes.DetailOf(err) != DetailInteractive {
@@ -226,7 +353,8 @@ func TestTableAndGlobals(t *testing.T) {
 				}
 				if a.Positional {
 					positionals++
-					if a.NArgs != "" || a.Path == "" {
+					s3 := a.Path == table.PathS3 || a.Path == table.PathS3Stream
+					if a.Path == "" || (a.NArgs != "") != s3 || s3 != (s == serviceS3) {
 						t.Errorf("%s %s: positional %s isn't one path", s, o, a.Name)
 					}
 					continue
@@ -451,6 +579,9 @@ func FuzzParse(f *testing.F) {
 		{"ec2\x00wait\x00instance-running\x00--instance-ids\x00i\x00--region\x00us-east-1", ""},
 		{"ec2\x00run-instances\x00--image-id\x00a\x00--monitoring\x00Enabled=true\x00--endpoint-u=x", ""},
 		{"ssm\x00send-command\x00--document-name\x00d\x00--parameters\x00commands=[\"a\"],b={c=[d]},e=f,\"g,h=\"]", ""},
+		{"s3\x00cp\x00-\x00s3://b/k\x00--tags\x00a\x00b\x00--tags\x00c\x00d", "x"},
+		{"s3\x00mv\x00--sse\x00aws:kms\x00s3://a/\x00s3://b/\x00--recursive\x00--exclude=*\x00--include\x00-", ""},
+		{"s3\x00ls\x00--region\x00us-east-1\x00s3://b", ""},
 	} {
 		f.Add(s[0], s[1])
 	}
@@ -478,20 +609,27 @@ func FuzzParse(f *testing.F) {
 		tab, _ := table.Load()
 		service, op, _ := strings.Cut(r.command, " ")
 		cmd := tab.Services[service][op]
-		if cmd.Operation == "" || cmd.Refused != "" {
+		s3 := service == serviceS3
+		if (cmd.Operation == "") != s3 || cmd.Refused != "" {
 			t.Fatalf("accepted command %q", r.command)
+		}
+		for i, e := range r.elements {
+			// OD5: a path of aws s3 is an address, or cp's "-".
+			if s3 && e.arg != nil && e.arg.Positional && !strings.HasPrefix(e.text, "s3://") && (e.text != "-" || op != "cp") {
+				t.Fatalf("accepted the path %q in %q", args[i], args)
+			}
 		}
 		seen := map[string]bool{}
 		for _, a := range args {
 			if v := a[strings.Index(a, "=")+1:]; namesFile(a) && a != stdinText && a != stdinBinary && v != stdinText && v != stdinBinary {
 				t.Fatalf("accepted a path in %q", args)
 			}
-			if !strings.HasPrefix(a, "-") {
+			if !strings.HasPrefix(a, "-") || s3 && a == "-" {
 				continue
 			}
 			name, _, _ := strings.Cut(strings.TrimPrefix(a, "--"), "=")
 			known := slices.ContainsFunc(cmd.Args, func(x table.Arg) bool { return x.Name == name && !x.Refused && !x.Positional })
-			if _, global := globalFlags[name]; !known && !global || seen[name] {
+			if _, global := globalFlags[name]; !known && !global || seen[name] && (!s3 || !slices.Contains([]string{"include", "exclude", "tags"}, name)) {
 				t.Fatalf("accepted flag %q in %q", a, args)
 			}
 			seen[name] = true
