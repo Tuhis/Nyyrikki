@@ -196,6 +196,134 @@ func TestCLIAgrees(t *testing.T) {
 	}
 }
 
+// fakeS3 has two objects, p/a.log and p/b.txt, in every bucket. It returns
+// what it was asked for besides reads of single objects' metadata: the
+// method, the path and, for a copy, its source.
+func fakeS3(t *testing.T) (*fakeAWS, func() []string) {
+	const etag, date = `"9a0364b9e99bb480dd25e1f0284c8555"`, "2026-01-01T00:00:00.000Z"
+	object := func(key string) string {
+		return "<Contents><Key>" + key + "</Key><LastModified>" + date + "</LastModified><ETag>" + etag + "</ETag><Size>7</Size></Contents>"
+	}
+	var mu sync.Mutex
+	var calls []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		call := r.Method + " " + r.URL.Path
+		q := r.URL.Query()
+		from := r.Header.Get("X-Amz-Copy-Source")
+		switch {
+		case q.Has("list-type"):
+			call += " prefix=" + q.Get("prefix")
+		case from != "":
+			call += " from " + from
+		case r.Method == http.MethodPut:
+			call += " " + string(body)
+		}
+		if r.Method != http.MethodHead {
+			mu.Lock()
+			calls = append(calls, call)
+			mu.Unlock()
+		}
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Last-Modified", "Thu, 01 Jan 2026 00:00:00 GMT")
+		switch {
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodHead:
+			w.Header().Set("Content-Length", "7")
+		case r.URL.Path == "/":
+			io.WriteString(w, "<ListAllMyBucketsResult><Buckets><Bucket><Name>a-bucket</Name><CreationDate>"+date+"</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>")
+		case q.Has("list-type"):
+			io.WriteString(w, "<ListBucketResult><IsTruncated>false</IsTruncated>"+object("p/a.log")+object("p/b.txt")+"</ListBucketResult>")
+		case from != "":
+			io.WriteString(w, "<CopyObjectResult><ETag>"+etag+"</ETag></CopyObjectResult>")
+		case r.Method == http.MethodGet:
+			io.WriteString(w, "content")
+		}
+	}))
+	t.Cleanup(s.Close)
+	return &fakeAWS{Server: s}, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return calls
+	}
+}
+
+// TestCLIS3 covers docs/11 G12: what the parser accepts of the aws s3
+// commands does what it says, in the sandbox, and a local path that got past
+// the parser would still not reach a file.
+func TestCLIS3(t *testing.T) {
+	realCLI(t)
+	const secret = "content-of-the-marker"
+	marker := filepath.Join(t.TempDir(), "marker")
+	if err := os.WriteFile(marker, []byte(secret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		argv, stdin string // argv is separated by "|"
+		calls       []string
+		out         string
+	}{
+		{argv: "ls", calls: []string{"GET /"}, out: "a-bucket"},
+		{argv: "ls|--recursive|s3://a/p/", calls: []string{"GET /a prefix=p/"}, out: "p/b.txt"},
+		{argv: "cp|--sse|aws:kms|s3://a/p/a.log|s3://b/x", calls: []string{"PUT /b/x from a/p/a.log"}, out: "copy: s3://a/p/a.log to s3://b/x"},
+		{argv: "cp|s3://a/p/|s3://b/|--recursive|--exclude|*|--include|*.log|--include|*.csv", calls: []string{"GET /a prefix=p/", "PUT /b/a.log from a/p/a.log"}},
+		{argv: "cp|--content-type|-|s3://a/p/a.log|s3://b/x", calls: []string{"PUT /b/x from a/p/a.log"}},
+		{argv: "cp|--only-show-errors|-|s3://b/x|--tags|a|b|--tags|c|d", stdin: "from stdin", calls: []string{"PUT /b/x from stdin"}},
+		{argv: "cp|-|s3://b/x", calls: []string{"PUT /b/x "}},
+		{argv: "cp|s3://a/p/a.log|-", calls: []string{"GET /a/p/a.log"}, out: "content"},
+		{argv: "mv|s3://a/p/a.log|s3://b/x|--quiet", calls: []string{"PUT /b/x from a/p/a.log", "DELETE /a/p/a.log"}},
+		{argv: "rm|s3://a/p/a.log", calls: []string{"DELETE /a/p/a.log"}, out: "delete: s3://a/p/a.log"},
+		{argv: "rm|s3://a/p|--recursive|--exclude=*.txt", calls: []string{"GET /a prefix=p/", "DELETE /a/p/a.log"}},
+		{argv: "rm|s3://a/p|--recursive|--dryrun|--exclude=*.txt", calls: []string{"GET /a prefix=p/"}, out: "(dryrun) delete: s3://a/p/a.log"},
+	} {
+		t.Run(c.argv, func(t *testing.T) {
+			t.Parallel()
+			f, calls := fakeS3(t)
+			h := startCLI(t, f)
+			argv, err := ParseAWS(append([]string{"s3"}, strings.Split(c.argv, "|")...), []byte(c.stdin))
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			out, errOut, code, err := h.try(t.Context(), c.stdin, argv...)
+			if err != nil || code != 0 {
+				t.Fatalf("exit %d, %v: %s%s", code, err, out, errOut)
+			}
+			if got := calls(); !slices.Equal(got, c.calls) {
+				t.Errorf("sent %q, want %q", got, c.calls)
+			}
+			if !strings.Contains(out, c.out) || c.argv == "cp|s3://a/p/a.log|-" && out != c.out {
+				t.Errorf("output %q, want %q", out, c.out)
+			}
+		})
+	}
+	for _, argv := range [][]string{
+		{"s3", "cp", marker, "s3://b/x"},
+		{"s3", "mv", marker, "s3://b/x"},
+		{"s3", "cp", filepath.Dir(marker), "s3://b/", "--recursive"},
+		{"s3", "cp", "s3://a/p/a.log", "s3://b/x", "--metadata", "k@=file://" + marker},
+	} {
+		t.Run(strings.Join(argv[:3], " "), func(t *testing.T) {
+			t.Parallel()
+			if _, err := ParseAWS(argv, nil); err == nil {
+				t.Error("accepted")
+			}
+			f, calls := fakeS3(t)
+			h := startCLI(t, f)
+			out, errOut, _, err := h.try(t.Context(), "", argv...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(calls(), "\n") + out + errOut; strings.Contains(got, secret) {
+				t.Errorf("the CLI sends the file in spite of Landlock: %s", got)
+			}
+			if b, err := os.ReadFile(marker); err != nil || string(b) != secret {
+				t.Errorf("the file is gone or changed: %v", err)
+			}
+		})
+	}
+}
+
 // TestCLIReadsNoFile covers docs/11 G3: no way known of making the CLI read
 // a file (M5–M7, M21) gets past the parser, checked without Landlock, and
 // none gets past Landlock, checked without the parser.
@@ -228,6 +356,8 @@ func TestCLIReadsNoFile(t *testing.T) {
 		"path":                 {argv: append(slices.Clone(put), marker)},
 		"path from stdin":      {argv: append(slices.Clone(put), "file:///dev/stdin"), stdin: marker},
 		"path in JSON input":   {argv: []string{"s3api", "put-object", "--cli-input-json", "file:///dev/stdin"}, stdin: `{"Bucket":"b","Key":"k","Body":"` + marker + `"}`},
+		"aws s3 path":          {argv: []string{"s3", "cp", marker, "s3://b/k"}},
+		"aws s3 shorthand":     {argv: []string{"s3", "cp", "-", "s3://b/k", "--metadata", "k@=file://" + marker}, stdin: "x"},
 		"path through /dev/fd": {argv: append(slices.Clone(put), "/dev/fd/../../"+marker)},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -238,6 +368,7 @@ func TestCLIReadsNoFile(t *testing.T) {
 			out, errOut := unconfined(t, h.CLI, f, c.argv, c.stdin)
 			if _, raw := f.take(); strings.Contains(raw+out+errOut, secret) {
 				leaks.Add(1)
+				t.Log("sends the file without protection")
 				if refused == nil {
 					t.Error("accepted, and the CLI sends the file")
 				}
@@ -252,8 +383,9 @@ func TestCLIReadsNoFile(t *testing.T) {
 		})
 	}
 	t.Cleanup(func() { // after the parallel tests
-		// M5, M6 twice, M7 and M21: otherwise this test proves nothing.
-		if n := leaks.Load(); n < 5 {
+		// M5, M6 twice, M7, M21 and aws s3 twice: otherwise this test proves
+		// nothing.
+		if n := leaks.Load(); n < 7 {
 			t.Errorf("only %d of the known ways work without protection", n)
 		} else {
 			t.Logf("%d ways work without protection", n)

@@ -51,7 +51,9 @@ lists.
    `CLIOperationCaller` subclass. Compare `awscli/shorthand.py`
    with `internal/awstarget/shorthand.go`. Compare `_OLD_LIST_CASES` in
    `awscli/argprocess.py` and the options in `awscli/data/cli.json` with
-   the lists in `internal/awstarget/request_test.go`.
+   the lists in `internal/awstarget/request_test.go`. For the `aws s3`
+   commands, compare `awscli/customizations/s3/subcommands.py`: the generator
+   sees a new argument, but not a new kind of path.
 4. Run step 1's command again without `-pin VERSION`. It reports which
    commands and arguments changed; put that in the pull request, because
    the table's own diff shows nothing.

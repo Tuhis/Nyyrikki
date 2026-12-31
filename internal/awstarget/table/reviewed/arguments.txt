@@ -11,11 +11,16 @@
 #         refuse  not allowed
 #         stdin   a bare path that is read
 #         stdout  a bare path that is written, given without a flag
+#         Only for the aws s3 commands:
+#         repeat  an ordinary value that may be given several times
+#         region  a region the command runs in: one of the target's
+#         s3      s3:// addresses, given without a flag
+#         s3-stream  the same, or "-" for stdin or stdout
 # member  the operation's parameter it sets; it is as secret as that is
 # nargs   how many values it takes, where the CLI's index has it wrong
 #
 # "*" as the command is every command of the service, and is only for a
-# renamed parameter; "* *" is every command.
+# renamed parameter or an aws s3 command; "* *" is every command.
 
 # Every generated command has these. --cli-input-yaml and
 # --generate-cli-skeleton are refused everywhere (D5) and not listed.
@@ -37,6 +42,61 @@ ecs delete-express-gateway-service --monitor-resources refuse
 ecs update-express-gateway-service --monitor-mode refuse
 ecs update-express-gateway-service --monitor-resources refuse
 iot create-certificate-from-csr --certificate-pem-outfile refuse
+
+# The aws s3 commands (OD5): all code of the CLI's own, in
+# awscli/customizations/s3. A path that doesn't start with s3:// is a local
+# one there. Refused: a customer key, which would be on the command line, and
+# what is only for local files.
+s3 ls --paths s3
+s3 cp --paths s3-stream
+s3 mv --paths s3
+s3 rm --paths s3
+s3 * --acl value
+s3 * --bucket-name-prefix value
+s3 * --bucket-region value # only narrows the list
+s3 * --cache-control value
+s3 * --case-conflict refuse
+s3 * --checksum-algorithm value
+s3 * --checksum-mode value
+s3 * --content-disposition value
+s3 * --content-encoding value
+s3 * --content-language value
+s3 * --content-type value
+s3 * --copy-props value
+s3 * --dryrun value
+s3 * --exclude repeat
+s3 * --expected-size value
+s3 * --expires value
+s3 * --follow-symlinks refuse
+s3 * --force-glacier-transfer value
+s3 * --grants value
+s3 * --human-readable value
+s3 * --ignore-glacier-warnings value
+s3 * --include repeat
+s3 * --metadata value
+s3 * --metadata-directive value
+s3 * --no-follow-symlinks refuse
+s3 * --no-guess-mime-type value
+s3 * --no-overwrite value
+s3 * --no-progress value
+s3 * --only-show-errors value
+s3 * --progress-frequency value
+s3 * --progress-multiline value
+s3 * --quiet value
+s3 * --recursive value
+s3 * --request-payer value
+s3 * --source-region region
+s3 * --sse value
+s3 * --sse-c refuse
+s3 * --sse-c-copy-source refuse
+s3 * --sse-c-copy-source-key refuse
+s3 * --sse-c-key refuse
+s3 * --sse-kms-key-id value
+s3 * --storage-class value
+s3 * --summarize value
+s3 * --tags repeat
+s3 * --validate-same-s3-paths value
+s3 * --website-redirect value
 
 # Everything else.
 apigateway create-rest-api --api-version value version

@@ -100,7 +100,7 @@ func TestEmbedded(t *testing.T) {
 		t.Errorf("emr wait cluster-running: found %v, %+v", ok, c)
 	}
 	// The CLI's own commands aren't in it.
-	for _, id := range [][2]string{{"s3", "cp"}, {"configure", "export-credentials"}, {"ecr", "get-login-password"}, {"cloudformation", "deploy"}} {
+	for _, id := range [][2]string{{"s3", "sync"}, {"s3", "presign"}, {"s3", "website"}, {"s3", "mb"}, {"s3", "rb"}, {"configure", "export-credentials"}, {"ecr", "get-login-password"}, {"cloudformation", "deploy"}} {
 		if _, ok := tab.Services[id[0]][id[1]]; ok {
 			t.Errorf("%v is in the table", id)
 		}
@@ -112,6 +112,27 @@ func TestEmbedded(t *testing.T) {
 					t.Errorf("%s %s has --%s", s, n, a.Name)
 				}
 			}
+		}
+	}
+
+	// The aws s3 commands (docs/11 OD5).
+	if n := len(tab.Services["s3"]); n != 4 {
+		t.Errorf("%d aws s3 commands", n)
+	}
+	for cmd, want := range map[string]Arg{
+		"ls": {NArgs: "?", Path: PathS3},
+		"cp": {NArgs: "2", Path: PathS3Stream, Required: true},
+		"mv": {NArgs: "2", Path: PathS3, Required: true},
+		"rm": {NArgs: "1", Path: PathS3, Required: true},
+	} {
+		a := arg(t, tab, "s3", cmd, "paths")
+		if !a.Positional || a.NArgs != want.NArgs || a.Path != want.Path || a.Required != want.Required {
+			t.Errorf("s3 %s: %+v", cmd, a)
+		}
+	}
+	for _, n := range []string{"sse-c-key", "sse-c-copy-source-key", "follow-symlinks", "no-follow-symlinks", "case-conflict"} {
+		if !arg(t, tab, "s3", "cp", n).Refused || !arg(t, tab, "s3", "mv", n).Refused {
+			t.Errorf("aws s3 --%s isn't refused", n)
 		}
 	}
 

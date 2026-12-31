@@ -37,7 +37,7 @@ tester() { # tester USER [docker options…] -- [test flags…]
 
 echo "== the package's tests in the image, with the real CLI"
 tester 65533 --network none --tmpfs /tmp:exec,mode=1777 -e NYYRIKKI_TEST_AWS_CLI=/opt/aws-cli -- -test.timeout 10m -test.parallel 4
-for t in TestCLIAgrees TestCLIReadsNoFile TestSandbox TestCuts; do
+for t in TestCLIAgrees TestCLIS3 TestCLIReadsNoFile TestSandbox TestCuts; do
   grep -q "^--- PASS: $t " "$work/log" || { echo "$t didn't run"; exit 1; }
 done
 

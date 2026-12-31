@@ -19,7 +19,7 @@ type reviewed struct {
 }
 
 type argReview struct {
-	class   string   // value, fields, secret, refuse, stdin, stdout
+	class   string   // see arguments.txt
 	members []string // the operation's parameters it sets
 	nargs   *string  // where the CLI's index has it wrong
 	wide    bool     // for every command of a service
@@ -70,11 +70,11 @@ func readReviewed(dir string) (*reviewed, error) {
 			}
 		}
 		switch a.class {
-		case "value", "fields", "secret", "refuse", "stdin", "stdout":
+		case "value", "fields", "secret", "refuse", "stdin", "stdout", "repeat", "region", "s3", "s3-stream":
 		default:
 			return fmt.Errorf("unknown class %q", a.class)
 		}
-		if a.wide && len(a.members) == 0 {
+		if a.wide && f[0] != s3Service && len(a.members) == 0 {
 			return fmt.Errorf("a whole service's entry must name the member it renames")
 		}
 		k := strings.Join(f[:3], " ")

@@ -222,7 +222,12 @@ full names, each once.
 - **Files go through stdin and stdout.** The input is
   `file:///dev/stdin`, or `/dev/stdin` where the CLI takes a plain path,
   and the output `/dev/stdout`. No other path is accepted.
-- **Not offered**: `aws s3` (use `s3api`), `aws configure`, anything that
+- **`s3 ls`, `cp`, `mv` and `rm`** work between `s3://` addresses. With
+  `cp`, one side can be `-`: the input or output of the command. One of
+  these can read, copy or delete everything below a prefix with
+  `--recursive`, and the approver sees the command, not the list of
+  objects.
+- **Not offered**: the other `aws s3` commands, `aws configure`, anything that
   asks questions, and operations whose result is a credential, such as
   `iam create-access-key` or `sts assume-role`.
 - **Hidden from the approver**: values that AWS marks as sensitive or

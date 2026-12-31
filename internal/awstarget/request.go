@@ -59,6 +59,15 @@ const (
 	flagJSON   = "cli-input-json"
 )
 
+// The aws s3 commands (docs/11 OD5). Their paths are s3:// addresses or, for
+// cp, "-": the CLI takes anything else for a local path.
+const (
+	serviceS3     = "s3"
+	s3Scheme      = "s3://"
+	s3Stream      = "-"
+	flagRecursive = "recursive"
+)
+
 // globalFlags are the CLI's own flags a request may set (docs/11 D5):
 // whether each takes a value, and the values it may take, if they are
 // fixed. The region's are the target's.
@@ -149,7 +158,13 @@ func Parse(args []string, stdin []byte, interactive bool, regions []string) (*Re
 	if err := p.required(); err != nil {
 		return nil, err
 	}
+	if p.streams && p.seen[flagRecursive] {
+		return nil, invalid(DetailArguments, "aws %s can't use - with --%s", name, flagRecursive)
+	}
 	if len(stdin) > 0 && p.r.stdinArg == nil {
+		if p.s3() {
+			return nil, invalid(DetailStdin, "stdin was sent, but nothing reads it: only aws s3 cp - s3://BUCKET/KEY does")
+		}
 		return nil, invalid(DetailStdin, "stdin was sent, but no argument reads it: use %s as an argument's value", stdinText)
 	}
 	return p.r, nil
@@ -168,9 +183,6 @@ func lookup(t *table.Table, args []string) (string, table.Command, []string, err
 	service, op, rest := args[0], args[1], args[2:]
 	ops, ok := t.Services[service]
 	if !ok {
-		if service == "s3" {
-			return none(invalid(DetailUnknownCommand, "the aws s3 commands are not offered; use the operations of s3api"))
-		}
 		return none(invalid(DetailUnknownCommand, "%s is not an AWS service this CLI build has operations for; the CLI's own commands are not offered", shown(service)))
 	}
 	if op == "wait" {
@@ -183,6 +195,9 @@ func lookup(t *table.Table, args []string) (string, table.Command, []string, err
 		return none(invalid(DetailUnknownCommand, "the operation must be one argument without spaces"))
 	}
 	cmd, ok := ops[op]
+	if !ok && service == serviceS3 {
+		return none(invalid(DetailUnknownCommand, "of the aws s3 commands only ls, cp, mv and rm are offered; for anything else use the operations of s3api"))
+	}
 	if !ok {
 		return none(invalid(DetailUnknownCommand, "%s is not an operation of %s; only API operations and waiters are offered, by their full names", shown(op), service))
 	}
@@ -209,6 +224,17 @@ type parser struct {
 	// jsonGiven is set when --cli-input-json is an element of its own.
 	// Only then does the CLI lift the other arguments' "required".
 	jsonGiven bool
+	// streams is set when a path of aws s3 cp is "-".
+	streams bool
+}
+
+// s3 reports whether this is one of the aws s3 commands.
+func (p *parser) s3() bool { return strings.HasPrefix(p.r.command, serviceS3+" ") }
+
+// isValue reports whether a belongs to what is before it rather than being
+// a flag. "-" alone is a value to the CLI; only aws s3 has a use for one.
+func (p *parser) isValue(a string) bool {
+	return !strings.HasPrefix(a, "-") || a == s3Stream && p.s3()
 }
 
 func (p *parser) add(e element) { p.r.elements = append(p.r.elements, e) }
@@ -216,11 +242,16 @@ func (p *parser) add(e element) { p.r.elements = append(p.r.elements, e) }
 func (p *parser) arguments(rest []string) error {
 	for i := 0; i < len(rest); {
 		a := rest[i]
-		if !strings.HasPrefix(a, "-") {
-			if err := p.positional(a); err != nil {
+		if p.isValue(a) {
+			next := i + 1
+			for next < len(rest) && p.isValue(rest[next]) {
+				next++
+			}
+			taken, err := p.positional(rest[i:next])
+			if err != nil {
 				return err
 			}
-			i++
+			i += taken
 			continue
 		}
 		flag, inline, hasInline := strings.Cut(a, "=")
@@ -233,12 +264,12 @@ func (p *parser) arguments(rest []string) error {
 		// is where the CLI stops too.
 		values, next := []string{inline}, i+1
 		if !hasInline {
-			for next < len(rest) && !strings.HasPrefix(rest[next], "-") {
+			for next < len(rest) && p.isValue(rest[next]) {
 				next++
 			}
 			values = rest[i+1 : next]
 		}
-		if p.seen[name] {
+		if p.seen[name] && !p.repeats(name) {
 			return invalid(DetailDuplicateFlag, "flag --%s is given twice", name)
 		}
 		taken, err := p.flag(name, values, hasInline)
@@ -282,7 +313,7 @@ func (p *parser) flag(name string, values []string, inline bool) (int, error) {
 	if n < lo {
 		return 0, invalid(DetailFlagValue, "flag --%s needs %s; write one that starts with - as --%s=-value", name, plural(lo), name)
 	}
-	p.open = hi != lo
+	p.open = hi < 0 || n < hi
 	if name == flagJSON && !inline {
 		p.jsonGiven = true
 	}
@@ -323,8 +354,14 @@ func (p *parser) global(name string, takes bool, allowed, values []string, inlin
 	return 1, nil
 }
 
-// positional checks an argument given without a flag.
-func (p *parser) positional(v string) error {
+// repeats reports whether a flag may be given more than once.
+func (p *parser) repeats(name string) bool {
+	return slices.ContainsFunc(p.cmd.Args, func(a table.Arg) bool { return a.Name == name && a.Repeat })
+}
+
+// positional checks an argument given without a flag, which takes one or
+// more of values, and returns how many.
+func (p *parser) positional(values []string) (int, error) {
 	n := 0
 	for i := range p.cmd.Args {
 		arg := &p.cmd.Args[i]
@@ -338,18 +375,31 @@ func (p *parser) positional(v string) error {
 		// The CLI takes its global flags out before it reads the rest, so
 		// it would give this value to the open flag before them.
 		if p.open {
-			return invalid(DetailArguments, "write %s before the flags, or after one that takes a fixed number of values", arg.Name)
+			return 0, invalid(DetailArguments, "write %s before the flags, or after one that takes a fixed number of values", arg.Name)
+		}
+		take := 1
+		if arg.Path == table.PathS3 || arg.Path == table.PathS3Stream {
+			_, hi, err := arity(arg.NArgs)
+			if err != nil {
+				return 0, err
+			}
+			if take = hi; len(values) < take {
+				return 0, invalid(DetailMissingArgument, "aws %s needs %d paths, next to each other", p.r.command, take)
+			}
 		}
 		p.positionals++
 		p.seen[arg.Name] = true
-		return p.values(arg, []string{v}, true)
+		return take, p.values(arg, values[:take], true)
 	}
-	return invalid(DetailArguments, "aws %s has a value that belongs to no flag; quote a value with spaces, and write one that starts with - as --flag=-value", p.r.command)
+	return 0, invalid(DetailArguments, "aws %s has a value that belongs to no flag; quote a value with spaces, and write one that starts with - as --flag=-value", p.r.command)
 }
 
 func (p *parser) required() error {
 	for _, a := range p.cmd.Args {
 		if a.Required && !p.seen[a.Name] && (a.Positional || !p.jsonGiven) {
+			if a.Path == table.PathS3 || a.Path == table.PathS3Stream {
+				return invalid(DetailMissingArgument, "aws %s needs its paths, as s3://BUCKET/KEY", p.r.command)
+			}
 			if a.Positional {
 				return invalid(DetailMissingArgument, "aws %s needs %s, an argument without a flag; use %s", p.r.command, a.Name, stdoutPath)
 			}
@@ -403,11 +453,19 @@ func (p *parser) values(arg *table.Arg, values []string, inline bool) error {
 	if !inline {
 		p.add(element{text: "--" + arg.Name})
 	}
-	for _, v := range values {
-		if err := p.value(arg, v, len(values)); err != nil {
+	for i, v := range values {
+		if v == s3Stream && arg.Path == table.PathS3Stream {
+			if err := p.stream(arg, i == 0); err != nil {
+				return err
+			}
+		} else if err := p.value(arg, v, len(values)); err != nil {
 			return err
 		}
 		e := element{text: v, arg: arg}
+		if p.s3() && arg.NArgs == "2" && !arg.Positional && i == 1 && arg.SecretKey(values[0]) {
+			// --tags KEY VALUE: judged by its key, as in a map (D8).
+			e.arg = &table.Arg{Name: arg.Name, Secret: true}
+		}
 		if inline && !arg.Positional {
 			e.flag = "--" + arg.Name + "="
 		}
@@ -416,8 +474,32 @@ func (p *parser) values(arg *table.Arg, values []string, inline bool) error {
 	return nil
 }
 
+// stream checks a "-" among the paths of aws s3 cp: as the source it is
+// stdin, as the destination stdout.
+func (p *parser) stream(arg *table.Arg, source bool) error {
+	if p.streams {
+		return invalid(DetailPath, "one of the two paths must be an s3:// address")
+	}
+	p.streams = true
+	if source {
+		return p.readsStdin(arg)
+	}
+	return nil
+}
+
 func (p *parser) value(arg *table.Arg, v string, of int) error {
 	switch arg.Path {
+	case table.PathS3, table.PathS3Stream:
+		if !strings.HasPrefix(v, s3Scheme) {
+			if arg.Path == table.PathS3Stream {
+				return invalid(DetailPath, "a path must start with s3://, or be - for stdin or stdout: local files can't be reached")
+			}
+			return invalid(DetailPath, "a path must start with s3://: local files can't be reached")
+		}
+		if namesFile(v) {
+			return invalid(DetailPath, "a path may not contain file://")
+		}
+		return nil
 	case table.PathIn:
 		// Not file:///dev/stdin: the CLI would open that, and then take
 		// what it read for the path of the file to send.
@@ -430,6 +512,12 @@ func (p *parser) value(arg *table.Arg, v string, of int) error {
 			return invalid(DetailPath, "%s takes a path, and only %s is allowed; the content comes back in the output", arg.Name, stdoutPath)
 		}
 		return nil
+	}
+	if p.s3() && namesFile(v) {
+		return invalid(DetailPath, "--%s names a file; aws s3 reads only stdin, with cp - s3://BUCKET/KEY", arg.Name)
+	}
+	if arg.Region && !slices.Contains(p.regions, v) {
+		return invalid(DetailRegion, "--%s must be one of the target's regions: %s", arg.Name, strings.Join(p.regions, ", "))
 	}
 	if v == stdinText || v == stdinBinary {
 		if of != 1 {

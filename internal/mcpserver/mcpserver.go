@@ -96,7 +96,8 @@ func New(d Deps) *Server {
 			"or encrypt --gcp-kms KEY [--encrypted-regex R]; each needs --input-type (yaml, json or dotenv) and --filename-override with the file's path in your repository, " +
 			"which the approver is shown as your claim. 'stdin' is the file itself; the result comes back on stdout and nothing is written anywhere. " +
 			"On an aws target, 'args' are an AWS CLI command line without 'aws': SERVICE OPERATION, or SERVICE wait WAITER, then flags by their full names, each once; " +
-			"write a value that starts with '-' as --flag=-value. Only API operations and waiters are offered: not 'aws s3' (use s3api) or 'aws configure', and not operations whose result is a credential. " +
+			"write a value that starts with '-' as --flag=-value. Only API operations and waiters are offered, and s3 ls, cp, mv and rm: not 'aws configure', and not operations whose result is a credential. " +
+			"The s3 commands take s3:// addresses only, written next to each other, or - for stdin or stdout with cp; --include, --exclude and --tags may repeat. " +
 			"Of the global flags, only --region (one of the target's), --output, --query, --no-paginate, --no-cli-pager and --cli-binary-format. " +
 			"No file can be named: send the content as 'stdin' and write file:///dev/stdin as the flag's value, or /dev/stdin where the flag takes a path; " +
 			"an output file is /dev/stdout. Commands sent at the same time run in no particular order, so wait for a result that the next command needs.",
