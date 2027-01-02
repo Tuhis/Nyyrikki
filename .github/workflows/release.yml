@@ -62,7 +62,7 @@ jobs:
           # (.github/actions/setup-go): Go doesn't verify build cache
           # entries, and nothing another job built belongs in a release.
           cache: false
-      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       # The installer checks the bootstrap cosign against digests in the
       # action itself, then the requested version's key-less signature.
       # Bumped by hand, like BuildKit below.
